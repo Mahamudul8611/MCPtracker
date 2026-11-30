@@ -1,0 +1,14 @@
+dist/
+/mcptracker
+/mcptracker.exe
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+
+.env
+*.sqlite*
+*.bak
+dist/
+mcptracker
+*.exe

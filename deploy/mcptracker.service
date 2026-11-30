@@ -1,0 +1,23 @@
+[Unit]
+Description=MCPTRACKER - real-time AI activity tracker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mcptracker
+Group=mcptracker
+WorkingDirectory=/opt/mcptracker
+EnvironmentFile=-/opt/mcptracker/.env
+ExecStart=/opt/mcptracker/mcptracker serve
+Restart=on-failure
+RestartSec=3
+# Small footprint guard rails (plenty for a Pi Zero)
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/mcptracker
+
+[Install]
+WantedBy=multi-user.target

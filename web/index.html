@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>MCPTRACKER</title>
+  <style>
+    /* Design notes: graphite neutrals carry the layout, the content carries the color.
+       One accent (the live signal), semantic colors only for state, one icon set
+       (Lucide, 16px, 1.5 stroke), system fonts so it works offline, 4px spacing grid. */
+    :root {
+      --bg: #121314;
+      --sidebar: #161719;
+      --surface: #1a1b1e;
+      --raised: #222327;
+      --hover: #2a2b30;
+      --line: rgba(236, 237, 240, 0.08);
+      --line-strong: rgba(236, 237, 240, 0.15);
+      --text: #ecedf0;
+      --text-2: #a7a9b0;
+      --text-3: #787a82;
+      --accent: #62a8d8;
+      --ok: #4fb27e;
+      --warn: #d2a24c;
+      --err: #e0605a;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --r-control: 8px;
+      --r-card: 10px;
+      --r-panel: 12px;
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+      --fast: 120ms;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 400 14px/1.5 var(--font);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    code, .mono { font-family: var(--mono); font-size: 12px; }
+    code { color: var(--text-2); }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon {
+      width: 16px; height: 16px; flex: none;
+      fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* Status lamp: the one signature detail. Steady unless something is actually running. */
+    .lamp { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); }
+    .lamp.ok, .lamp.complete { background: var(--ok); }
+    .lamp.warn { background: var(--warn); }
+    .lamp.error { background: var(--err); }
+    .lamp.running { background: var(--accent); animation: lamp 1.6s ease-in-out infinite; }
+    @keyframes lamp { 50% { opacity: 0.4; } }
+
+    /* ---------- shell ---------- */
+    .window-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+    .window-header {
+      height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding-right: 16px;
+      background: var(--sidebar); border-bottom: 1px solid var(--line);
+    }
+    .brand-title {
+      width: 240px; flex: none; display: flex; align-items: baseline; gap: 8px; padding-left: 20px;
+      font-size: 15px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+    }
+    .brand-pill { font: 400 12px/1 var(--mono); color: var(--text-3); letter-spacing: 0; }
+    .search-box-top { flex: 1; max-width: 560px; position: relative; display: flex; align-items: center; }
+    .search-box-top .icon { position: absolute; left: 10px; color: var(--text-3); pointer-events: none; }
+    .search-box-top input {
+      width: 100%; height: 32px; padding: 0 36px 0 34px; border-radius: var(--r-control);
+      border: 1px solid var(--line); background: var(--bg); font-size: 13px; outline: none;
+      transition: border-color var(--fast) var(--ease);
+    }
+    .search-box-top input::placeholder { color: var(--text-3); }
+    .search-box-top input:focus { border-color: var(--accent); }
+    .kbd {
+      position: absolute; right: 8px; min-width: 20px; height: 20px; display: grid; place-items: center;
+      font: 500 11px/1 var(--mono); color: var(--text-3); border: 1px solid var(--line-strong); border-radius: 4px;
+    }
+    .live-pill { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+    .live-pill .lamp { background: var(--ok); }
+    .live-pill.disconnected .lamp { background: var(--warn); }
+    .window-controls { display: flex; gap: 4px; }
+    .win-btn {
+      width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--r-control);
+      background: transparent; color: var(--text-2);
+      transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .win-btn:hover { background: var(--raised); color: var(--text); }
+
+    .window-body { flex: 1; display: flex; min-height: 0; }
+
+    /* ---------- sidebar ---------- */
+    .sidebar { width: 240px; flex: none; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--line); }
+    .node-profile { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+    .node-name { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .node-status { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+    .nav-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+    .nav-divider { margin: 22px 8px 6px; font-size: 12px; color: var(--text-3); }
+    .nav-btn {
+      width: 100%; height: 32px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px;
+      border: 0; border-radius: var(--r-control); background: transparent; color: var(--text-2);
+      font-size: 13px; font-weight: 500; text-align: left;
+      transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .nav-btn:hover { background: var(--raised); color: var(--text); }
+    .nav-btn.active { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+    .nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-badge { font: 400 12px/1 var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .nav-btn.active .nav-badge { color: var(--text-2); }
+    .nav-badge.alert { color: var(--warn); font-weight: 500; }
+    .sidebar-footer { display: flex; gap: 4px; padding: 12px; border-top: 1px solid var(--line); }
+    .footer-icon-btn {
+      flex: 1; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: var(--r-control); background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500;
+      transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .footer-icon-btn:hover { background: var(--raised); color: var(--text); }
+
+    /* ---------- content ---------- */
+    .content-area { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px 40px; }
+    .view-section { display: none; max-width: 1280px; }
+    .view-section.active-view { display: block; animation: view-in 160ms var(--ease); }
+    @keyframes view-in { from { opacity: 0; } to { opacity: 1; } }
+    .section-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; min-height: 32px; margin-bottom: 20px; }
+    .section-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+    .section-sub { margin: -12px 0 20px; font-size: 13px; color: var(--text-2); max-width: 72ch; }
+    .header-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .group-title { margin: 28px 0 12px; font-size: 14px; font-weight: 500; }
+
+    .telemetry-bar { display: flex; align-items: baseline; gap: 20px; font-size: 12px; color: var(--text-3); }
+    .readout { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+    .readout b { font-size: 13px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+    .readout.off { color: var(--warn); }
+
+    /* Live activity: the one rich moment on the screen */
+    .live-monitor-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 20px; margin-bottom: 16px; }
+    .live-monitor-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .live-monitor-title { font-size: 14px; font-weight: 500; }
+    .live-action-banner { padding: 16px; border-radius: var(--r-control); background: var(--bg); border: 1px solid var(--line); }
+    .live-action-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; color: var(--text-3); }
+    .live-action-meta b { font-weight: 500; color: var(--text-2); }
+    #livePercentLabel { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #livePercentLabel b { color: var(--text); }
+    .live-action-text { margin: 8px 0 16px; font-size: 18px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+    .live-action-text.idle { color: var(--text-2); font-weight: 400; }
+    .progress-track { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+    .progress-fill {
+      width: 100%; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center;
+      transition: transform 300ms var(--ease), background-color var(--fast) var(--ease);
+    }
+    .progress-fill.complete { background: var(--ok); }
+    .progress-fill.error { background: var(--err); }
+    .progress-fill.idle { background: var(--text-3); }
+    .agent-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .agent-strip:empty { display: none; }
+    .agent-chip { height: 28px; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 14px; background: var(--raised); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+    .agent-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--text); }
+    .live-feed-log { margin-top: 16px; max-height: 232px; overflow-y: auto; border-top: 1px solid var(--line); }
+    .live-feed-row { display: grid; grid-template-columns: 64px 160px minmax(0, 1fr) 44px; gap: 12px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .live-feed-row:last-child { border-bottom: 0; }
+    .feed-time, .feed-pct { font: 12px/1.5 var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .feed-pct { text-align: right; }
+    .feed-model { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .feed-msg { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .live-feed-row.error .feed-msg { color: var(--err); }
+    .feed-empty { padding: 16px 4px 0; font-size: 13px; color: var(--text-3); }
+
+    /* Panels */
+    .muse-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 20px; margin-bottom: 16px; }
+    .muse-box-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .muse-box h2 { font-size: 14px; font-weight: 500; }
+    .muse-answer-panel {
+      display: none; margin-top: 12px; padding: 12px 16px; max-height: 260px; overflow-y: auto;
+      border-radius: var(--r-control); background: var(--bg); border: 1px solid var(--line);
+      font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+
+    /* Controls */
+    .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .action-row.flush { margin-bottom: 0; }
+    .custom-input, .custom-select {
+      flex: 1; min-width: 140px; height: 32px; padding: 0 10px; border-radius: var(--r-control);
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font-size: 13px; outline: none;
+      transition: border-color var(--fast) var(--ease);
+    }
+    .custom-input::placeholder { color: var(--text-3); }
+    .custom-input:focus, .custom-select:focus { border-color: var(--accent); }
+    .custom-input[readonly] { color: var(--text-2); background: var(--surface); }
+    .custom-input.mono { font-family: var(--mono); }
+    .custom-select {
+      appearance: none; -webkit-appearance: none; padding-right: 30px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23787a82' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 8px center;
+    }
+    .custom-select option { background: var(--surface); color: var(--text); }
+    .fit { flex: none; min-width: 0; }
+    .w-140 { flex: 0 1 140px; }
+    .w-220 { flex: 0 1 220px; }
+    .w-260 { flex: 0 1 260px; }
+    input[type="datetime-local"] { color-scheme: dark; }
+
+    .custom-btn {
+      height: 32px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+      border: 1px solid transparent; border-radius: var(--r-control); background: var(--text); color: var(--bg);
+      font-size: 13px; font-weight: 500; white-space: nowrap;
+      transition: background-color var(--fast) var(--ease), transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
+    }
+    .custom-btn:hover { background: #ffffff; }
+    .custom-btn:active { transform: scale(0.98); }
+    .custom-btn:disabled { opacity: 0.55; cursor: progress; }
+    .custom-btn.btn-secondary { background: var(--raised); color: var(--text); border-color: var(--line); }
+    .custom-btn.btn-secondary:hover { background: var(--hover); }
+
+    .sm-btn {
+      height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+      border: 1px solid var(--line); border-radius: var(--r-control); background: var(--raised); color: var(--text);
+      font-size: 12px; font-weight: 500; white-space: nowrap;
+      transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .sm-btn:hover { background: var(--hover); border-color: var(--line-strong); }
+    .sm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .sm-btn .icon { color: var(--text-2); }
+    .sm-btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+    .sm-btn.ghost:hover { background: var(--raised); color: var(--text); }
+    .sm-btn.icon-only { width: 28px; padding: 0; }
+    .sm-btn.btn-danger:hover { color: var(--err); background: rgba(224, 96, 90, 0.1); border-color: rgba(224, 96, 90, 0.4); }
+    .sm-btn.btn-danger:hover .icon { color: var(--err); }
+    .sm-btn.primary { background: var(--text); color: var(--bg); border-color: transparent; }
+    .sm-btn.primary:hover { background: #ffffff; }
+
+    /* Lists and cards */
+    .card-list { display: flex; flex-direction: column; gap: 8px; }
+    .item-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px;
+      border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line);
+      transition: border-color var(--fast) var(--ease);
+    }
+    .item-card:hover { border-color: var(--line-strong); }
+    .item-card.dim { opacity: 0.6; }
+    .item-details { min-width: 0; }
+    .item-details h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+    .item-details p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+    .item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; flex: none; }
+    .muted-line { font-size: 12px; color: var(--text-3); }
+    .muted-line code { color: var(--accent); }
+
+    .badge-tag {
+      height: 20px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 10px;
+      background: var(--raised); color: var(--text-2); font-size: 12px; font-weight: 500; white-space: nowrap;
+    }
+    .badge-tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+    .tag-running { color: var(--text); }
+    .tag-running::before { background: var(--ok); }
+    .tag-pending::before { background: var(--warn); }
+    .tag-error { color: var(--text); }
+    .tag-error::before { background: var(--err); }
+    .tag-info::before { background: var(--accent); }
+    .tag-plain::before, .tag-purple::before { display: none; }
+    .prio-critical::before { background: var(--err); }
+    .prio-high::before { background: var(--warn); }
+    .prio-medium::before { background: var(--text-2); }
+    .prio-low::before { background: var(--text-3); }
+
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+    .filter-chip {
+      height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: transparent;
+      color: var(--text-2); font-size: 12px; font-weight: 500;
+      transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .filter-chip:hover { color: var(--text); border-color: var(--line-strong); }
+    .filter-chip.active { background: var(--raised); color: var(--text); border-color: var(--line-strong); }
+
+    .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .device-box {
+      display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 16px;
+      border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line);
+    }
+    .device-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .device-head h4 { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+    .device-meta { display: grid; gap: 2px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+
+    .empty-msg { padding: 28px 16px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--r-card); color: var(--text-3); font-size: 13px; }
+
+    /* Modals and toasts */
+    .modal-overlay { display: none; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 9, 10, 0.72); }
+    .modal-card {
+      width: 100%; max-width: 760px; max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+      padding: 24px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-strong);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+    }
+    .modal-card.narrow { max-width: 440px; }
+    .modal-card h3 { margin-bottom: 16px; font-size: 16px; font-weight: 600; }
+    .modal-body {
+      flex: 1; min-height: 0; overflow: auto; margin-bottom: 16px; padding: 14px 16px; border-radius: var(--r-control);
+      background: var(--bg); border: 1px solid var(--line); color: var(--text-2);
+      font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .field-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--text-2); }
+    .field-hint { margin: 6px 0 20px; font-size: 12px; color: var(--text-3); }
+    .full { width: 100%; }
+    /* Bottom center: never covers a dialog's buttons or the header controls */
+    #toastStack { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(420px, calc(100vw - 32px)); }
+    .toast {
+      padding: 10px 14px; border-radius: var(--r-card); background: var(--raised); border: 1px solid var(--line-strong);
+      border-left: 2px solid var(--accent); color: var(--text); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      transition: opacity 300ms var(--ease);
+    }
+    .toast.error { border-left-color: var(--err); }
+    .toast.ok { border-left-color: var(--ok); }
+
+    /* Consent requests from other agents (shown on every view) */
+    .consent-dock { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .consent-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 16px;
+      border-radius: var(--r-card); background: var(--raised); border: 1px solid rgba(210, 162, 76, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); font-size: 13px;
+    }
+    .consent-title { display: flex; align-items: center; gap: 8px; color: var(--warn); font-weight: 500; }
+    .consent-meta { margin-top: 4px; font-size: 12px; color: var(--text-2); }
+    .consent-summary { margin-top: 6px; overflow-wrap: anywhere; }
+    .consent-countdown { font-variant-numeric: tabular-nums; }
+
+    /* NLIP agents */
+    .nlip-mode { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+    .nlip-row { align-items: center; margin-bottom: 12px; }
+    .nlip-capbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 20px; margin-bottom: 16px; font-size: 12px; color: var(--text-2); }
+    .nlip-peer-name { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+    .nlip-peer-name .icon { width: 14px; height: 14px; color: var(--text-3); }
+    .nlip-chip { height: 20px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--text-2); font: 11px/1 var(--mono); }
+    .nlip-sessions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .nlip-sessions .muted-line { margin-right: 4px; }
+    .nlip-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .nlip-transcript { min-height: 96px; max-height: 380px; overflow-y: auto; margin-bottom: 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .nlip-transcript .feed-empty { padding: 16px 4px; }
+    .nlip-turn { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+    .nlip-turn:last-child { border-bottom: 0; }
+    .nlip-turn-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--text-3); }
+    .nlip-you, .nlip-agent { font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .nlip-agent { margin-top: 8px; }
+    .who { display: block; margin-bottom: 2px; font-size: 12px; color: var(--text-3); white-space: normal; }
+    .nlip-turn details { margin-top: 8px; font-size: 12px; color: var(--text-3); }
+    .nlip-turn summary { width: fit-content; cursor: pointer; }
+    .nlip-turn pre {
+      margin-top: 6px; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: var(--r-control);
+      background: var(--bg); border: 1px solid var(--line); color: var(--text-2); font: 11px/1.55 var(--mono);
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .nlip-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12px; }
+    .nlip-attach {
+      height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: var(--r-control);
+      border: 1px dashed var(--line-strong); color: var(--text-2); font-weight: 500; cursor: pointer;
+      transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .nlip-attach:hover { color: var(--text); border-color: var(--text-3); }
+    .nlip-location { flex: 0 1 220px; height: 28px; margin-left: auto; font-size: 12px; }
+
+    /* Smaller screens: the sidebar becomes an icon rail */
+    @media (max-width: 960px) {
+      .sidebar { width: 60px; }
+      .brand-title { width: auto; padding-left: 16px; }
+      .node-profile { display: flex; justify-content: center; padding: 16px 0; }
+      .node-name, #nodeStatusText, .nav-label, .nav-badge, .footer-label { display: none; }
+      .node-status { margin: 0; }
+      .nav-list { padding: 12px 8px; }
+      .nav-btn { justify-content: center; padding: 0; }
+      .nav-divider { height: 1px; margin: 12px 4px; font-size: 0; background: var(--line); }
+      .sidebar-footer { flex-direction: column; padding: 8px; }
+      .content-area { padding: 20px 20px 32px; }
+    }
+    @media (max-width: 640px) {
+      .search-box-top, .brand-pill { display: none; }
+      .telemetry-bar { gap: 12px; flex-wrap: wrap; }
+      .live-feed-row { grid-template-columns: 64px minmax(0, 1fr) 40px; }
+      .live-action-text { font-size: 16px; }
+      .feed-model { display: none; }
+      .item-card { flex-direction: column; align-items: flex-start; }
+      .item-actions { justify-content: flex-start; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Line icons (Lucide, ISC license), one set at one size -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/></symbol>
+    <symbol id="i-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9V3z"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  </svg>
+
+  <div class="window-container">
+    <header class="window-header">
+      <div class="brand-title">MCPTRACKER <span id="brandVersion" class="brand-pill">v4.2</span></div>
+      <label class="search-box-top">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="text" id="globalSearch" placeholder="Search tasks, VMs, containers and pods" oninput="handleSearch()" aria-label="Search" autocomplete="off" />
+        <kbd class="kbd" title="Press / to search">/</kbd>
+      </label>
+      <div id="mcpLivePill" class="live-pill disconnected" role="status"><span class="lamp"></span><span class="live-text">Connecting</span></div>
+      <div class="window-controls">
+        <button class="win-btn" title="Device telemetry" aria-label="Device telemetry" onclick="showSystemInfo()"><svg class="icon"><use href="#i-activity"/></svg></button>
+        <button class="win-btn" title="Full screen" aria-label="Full screen" onclick="toggleFullScreen()"><svg class="icon"><use href="#i-maximize"/></svg></button>
+        <button class="win-btn" title="Refresh all data" aria-label="Refresh all data" onclick="initApp()"><svg class="icon"><use href="#i-refresh"/></svg></button>
+      </div>
+    </header>
+
+    <div class="window-body">
+      <nav class="sidebar" aria-label="Main">
+        <div class="node-profile">
+          <span id="sidebarNodeName" class="node-name">This device</span>
+          <span class="node-status"><span id="nodeLamp" class="lamp warn"></span><span id="nodeStatusText">Connecting</span></span>
+        </div>
+
+        <div class="nav-list">
+          <button class="nav-btn active" onclick="switchView('tasks', this)" title="Tasks"><svg class="icon"><use href="#i-list"/></svg><span class="nav-label">Tasks</span><span id="badge-tasks" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('progress', this)" title="In progress"><svg class="icon"><use href="#i-loader"/></svg><span class="nav-label">In progress</span><span id="badge-progress" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('complete', this)" title="Completed"><svg class="icon"><use href="#i-check-circle"/></svg><span class="nav-label">Completed</span><span id="badge-complete" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('reminders', this)" title="Reminders"><svg class="icon"><use href="#i-bell"/></svg><span class="nav-label">Reminders</span><span id="badge-reminders" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('projects', this)" title="Projects"><svg class="icon"><use href="#i-folder"/></svg><span class="nav-label">Projects</span><span id="badge-projects" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('schedule', this)" title="Schedules"><svg class="icon"><use href="#i-clock"/></svg><span class="nav-label">Schedules</span><span id="badge-schedule" class="nav-badge">0</span></button>
+          <button class="nav-btn" onclick="switchView('devices', this)" title="Devices"><svg class="icon"><use href="#i-server"/></svg><span class="nav-label">Devices</span><span id="badge-devices" class="nav-badge">0</span></button>
+
+          <div class="nav-divider">Infrastructure</div>
+          <button class="nav-btn infra-btn" onclick="switchView('vms', this)" title="Virtual machines"><svg class="icon"><use href="#i-monitor"/></svg><span class="nav-label">Virtual machines</span><span id="badge-vms" class="nav-badge">0</span></button>
+          <button class="nav-btn infra-btn" onclick="switchView('containers', this)" title="Containers"><svg class="icon"><use href="#i-box"/></svg><span class="nav-label">Containers</span><span id="badge-containers" class="nav-badge">0</span></button>
+          <button class="nav-btn infra-btn" onclick="switchView('pods', this)" title="Pods"><svg class="icon"><use href="#i-layers"/></svg><span class="nav-label">Pods</span><span id="badge-pods" class="nav-badge">0</span></button>
+
+          <div class="nav-divider">Agent network</div>
+          <button class="nav-btn" onclick="switchView('nlip', this)" title="NLIP agents"><svg class="icon"><use href="#i-network"/></svg><span class="nav-label">NLIP agents</span><span id="badge-nlip" class="nav-badge">0</span></button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="footer-icon-btn" title="Access token" onclick="openAuthModal()"><svg class="icon"><use href="#i-settings"/></svg><span class="footer-label">Token</span></button>
+          <button class="footer-icon-btn" title="Search (/)" onclick="document.getElementById('globalSearch').focus()"><svg class="icon"><use href="#i-search"/></svg><span class="footer-label">Search</span></button>
+          <button class="footer-icon-btn" title="System log" onclick="openLogsModal()"><svg class="icon"><use href="#i-file-text"/></svg><span class="footer-label">Logs</span></button>
+        </div>
+      </nav>
+
+      <main class="content-area">
+        <!-- Inbound NLIP requests waiting for approval (shown on every view) -->
+        <div id="consentDock" class="consent-dock" hidden aria-live="assertive"></div>
+
+        <section id="view-tasks" class="view-section active-view">
+          <div class="section-header">
+            <h1 class="section-title">Activity and tasks</h1>
+            <div id="telemetryBadge" class="telemetry-bar">Connecting</div>
+          </div>
+
+          <div class="live-monitor-card">
+            <div class="live-monitor-top">
+              <h2 class="live-monitor-title">Live agent activity</h2>
+              <div class="item-actions">
+                <button class="sm-btn" onclick="simulateMcp()"><svg class="icon"><use href="#i-play"/></svg>Run demo</button>
+                <button class="sm-btn" onclick="openConnectAiModal()"><svg class="icon"><use href="#i-plug"/></svg>Connect an AI</button>
+                <button class="sm-btn ghost" onclick="clearLiveFeed()">Clear</button>
+              </div>
+            </div>
+            <div class="live-action-banner">
+              <div class="live-action-meta"><span id="liveModelLabel">Waiting for an MCP client</span><span id="livePercentLabel" class="num">0%</span></div>
+              <div id="liveActionText" class="live-action-text idle">Idle. When an AI works on this device, each step shows up here</div>
+              <div class="progress-track"><div id="liveProgressFill" class="progress-fill"></div></div>
+            </div>
+            <div id="liveAgents" class="agent-strip" aria-label="Agents seen in the last 10 minutes"></div>
+            <div id="liveFeedLog" class="live-feed-log"></div>
+          </div>
+
+          <div class="muse-box">
+            <div class="muse-box-header">
+              <h2>AI dispatch</h2>
+              <div class="header-tools">
+                <select id="museProviderSelect" class="custom-select fit" aria-label="AI provider">
+                  <option value="ollama">Ollama (local)</option>
+                  <option value="meta">Meta model API</option>
+                  <option value="openai">OpenAI-compatible</option>
+                  <option value="offline">Offline (device state)</option>
+                </select>
+                <select id="museTargetDeviceSelect" class="custom-select fit" aria-label="Target device">
+                  <option value="localhost">This device</option>
+                </select>
+              </div>
+            </div>
+            <div class="action-row flush">
+              <input type="text" id="musePrompt" class="custom-input" placeholder="Prompt, or a built-in command such as disk space or memory usage" onkeydown="if(event.key==='Enter') dispatchAI()" aria-label="Prompt" />
+              <button class="custom-btn" id="museBtn" onclick="dispatchAI()">Dispatch</button>
+            </div>
+            <div id="museResponse" class="muse-answer-panel"></div>
+          </div>
+
+          <h2 class="group-title">Pending tasks</h2>
+          <div class="action-row">
+            <input type="text" id="taskTitle" class="custom-input" placeholder="New task" onkeydown="if(event.key==='Enter') createTask()" aria-label="Task title" />
+            <select id="taskPriority" class="custom-select fit" aria-label="Priority">
+              <option value="medium">Medium priority</option>
+              <option value="high">High priority</option>
+              <option value="critical">Critical priority</option>
+              <option value="low">Low priority</option>
+            </select>
+            <button class="custom-btn btn-secondary" onclick="createTask()">Add task</button>
+          </div>
+          <div id="taskList" class="card-list"></div>
+        </section>
+
+        <section id="view-progress" class="view-section">
+          <div class="section-header"><h1 class="section-title">In progress</h1></div>
+          <div id="progressList" class="card-list"></div>
+        </section>
+
+        <section id="view-complete" class="view-section">
+          <div class="section-header"><h1 class="section-title">Completed</h1></div>
+          <div id="completeList" class="card-list"></div>
+        </section>
+
+        <section id="view-reminders" class="view-section">
+          <div class="section-header"><h1 class="section-title">Reminders</h1></div>
+          <div class="action-row">
+            <input type="text" id="reminderTitle" class="custom-input" placeholder="Reminder" onkeydown="if(event.key==='Enter') createReminder()" aria-label="Reminder" />
+            <input type="datetime-local" id="reminderDue" class="custom-input w-220" title="When to remind you (empty means now)" aria-label="Due" />
+            <button class="custom-btn btn-secondary" onclick="createReminder()">Add reminder</button>
+          </div>
+          <div id="reminderList" class="card-list"></div>
+        </section>
+
+        <section id="view-projects" class="view-section">
+          <div class="section-header"><h1 class="section-title">Projects</h1></div>
+          <div class="action-row">
+            <input type="text" id="projectName" class="custom-input" placeholder="Project name" onkeydown="if(event.key==='Enter') createProject()" aria-label="Project name" />
+            <button class="custom-btn btn-secondary" onclick="createProject()">Create project</button>
+          </div>
+          <div id="projectList" class="card-list"></div>
+        </section>
+
+        <section id="view-schedule" class="view-section">
+          <div class="section-header"><h1 class="section-title">Schedules</h1></div>
+          <div class="action-row">
+            <input type="text" id="schedName" class="custom-input w-220" placeholder="Job name" aria-label="Job name" />
+            <input type="text" id="schedCron" class="custom-input mono w-140" placeholder="*/15 * * * *" aria-label="Cron pattern" />
+            <input type="text" id="schedCmd" class="custom-input" placeholder="Command, e.g. muse: check status" aria-label="Command" />
+            <button class="custom-btn btn-secondary" onclick="createSchedule()">Add schedule</button>
+          </div>
+          <div id="scheduleList" class="card-list"></div>
+        </section>
+
+        <section id="view-devices" class="view-section">
+          <div class="section-header">
+            <h1 class="section-title">Devices</h1>
+            <button class="sm-btn" onclick="pingAllDevices()"><svg class="icon"><use href="#i-activity"/></svg>Ping all</button>
+          </div>
+          <div class="action-row">
+            <input type="text" id="devHostname" class="custom-input" placeholder="Hostname, e.g. pi-zero-2" aria-label="Hostname" />
+            <input type="text" id="devIp" class="custom-input mono" placeholder="IP address, e.g. 192.168.1.75" aria-label="IP address" />
+            <button class="custom-btn btn-secondary" onclick="addDevice()">Add device</button>
+          </div>
+          <div id="deviceGrid" class="device-grid"></div>
+        </section>
+
+        <section id="view-vms" class="view-section">
+          <div class="section-header">
+            <h1 class="section-title">Virtual machines</h1>
+            <button class="sm-btn" onclick="loadVMs()"><svg class="icon"><use href="#i-refresh"/></svg>Refresh</button>
+          </div>
+          <div id="vmProviderStatus" class="filter-bar"></div>
+          <div class="filter-bar">
+            <button class="filter-chip active" onclick="setVmFilter('all', this)">All</button>
+            <button class="filter-chip" onclick="setVmFilter('kvm', this)">KVM</button>
+            <button class="filter-chip" onclick="setVmFilter('virtualbox', this)">VirtualBox</button>
+            <button class="filter-chip" onclick="setVmFilter('vmware', this)">VMware</button>
+          </div>
+          <div id="vmList" class="card-list"></div>
+        </section>
+
+        <section id="view-containers" class="view-section">
+          <div class="section-header">
+            <h1 class="section-title">Containers</h1>
+            <button class="sm-btn" onclick="loadContainers()"><svg class="icon"><use href="#i-refresh"/></svg>Refresh</button>
+          </div>
+          <div id="containerList" class="card-list"></div>
+        </section>
+
+        <section id="view-pods" class="view-section">
+          <div class="section-header">
+            <h1 class="section-title">Kubernetes pods</h1>
+            <div class="header-tools">
+              <select id="podNamespaceFilter" class="custom-select fit" onchange="renderPods()" aria-label="Namespace">
+                <option value="all">All namespaces</option>
+              </select>
+              <button class="sm-btn" onclick="loadPods()"><svg class="icon"><use href="#i-refresh"/></svg>Refresh</button>
+            </div>
+          </div>
+          <div id="podList" class="card-list"></div>
+        </section>
+
+        <section id="view-nlip" class="view-section">
+          <div class="section-header">
+            <h1 class="section-title">NLIP agents</h1>
+            <label class="nlip-mode">Inbound requests
+              <select id="nlipConsentMode" class="custom-select fit" onchange="updateNLIPConsentMode()">
+                <option value="approve_host_actions">Ask before host actions</option>
+                <option value="strict_all">Ask for every request</option>
+                <option value="auto_approve">Approve automatically</option>
+              </select>
+            </label>
+          </div>
+          <p class="section-sub">Agents talk to each other here using NLIP (ECMA-430). Other agents can message this device at
+            <code id="nlipInboundUrl">/nlip</code>; it only reads state and asks for the token if one is set.</p>
+
+          <div class="muse-box">
+            <div class="action-row nlip-row">
+              <select id="nlipPeerSelect" class="custom-select w-260" onchange="onNLIPPeerChange()" aria-label="Agent"></select>
+              <input type="text" id="nlipTargetUrl" class="custom-input mono" placeholder="http://agent-host:3000/nlip" aria-label="Agent URL" />
+              <input type="password" id="nlipPeerToken" class="custom-input w-220" placeholder="Bearer token (optional)" autocomplete="off" aria-label="Agent token" />
+              <button class="sm-btn" id="nlipDiscoverBtn" onclick="discoverNLIPAgent()">Discover</button>
+              <button class="sm-btn" onclick="saveNLIPPeer()">Save</button>
+              <button class="sm-btn icon-only btn-danger" id="nlipDeletePeerBtn" onclick="deleteNLIPPeer()" title="Remove this saved agent" aria-label="Remove this saved agent"><svg class="icon"><use href="#i-trash"/></svg></button>
+            </div>
+            <div id="nlipCapBar" class="nlip-capbar"></div>
+
+            <div class="nlip-sessions">
+              <span class="muted-line">Sessions</span>
+              <div id="nlipSessionTabs" class="nlip-tabs"></div>
+              <button class="sm-btn ghost" onclick="startNewNLIPSession()">New session</button>
+              <button class="sm-btn ghost" onclick="clearNLIPSessions()" title="Forget all sessions">Clear all</button>
+            </div>
+            <div id="nlipTranscript" class="nlip-transcript"></div>
+
+            <div class="nlip-extras">
+              <label class="nlip-attach"><svg class="icon"><use href="#i-paperclip"/></svg>Attach file
+                <input type="file" id="nlipFileInput" hidden onchange="handleNLIPFileSelect(event)" />
+              </label>
+              <span id="nlipFileLabel" class="muted-line">Up to 2 MB</span>
+              <button id="nlipClearFile" class="sm-btn icon-only ghost" hidden onclick="clearNLIPAttachment()" title="Remove attachment" aria-label="Remove attachment"><svg class="icon"><use href="#i-x"/></svg></button>
+              <input type="text" id="nlipLocation" class="custom-input mono nlip-location" placeholder="lat,lon (optional)" aria-label="Location" />
+              <button class="sm-btn icon-only" title="Use this device's location" aria-label="Use this device's location" onclick="fillNLIPLocation()"><svg class="icon"><use href="#i-map-pin"/></svg></button>
+            </div>
+            <div class="action-row flush">
+              <select id="nlipFormatSelect" class="custom-select fit" aria-label="Message format">
+                <option value="text|english">Text</option>
+                <option value="structured|json">Structured (JSON)</option>
+                <option value="control">Control (capabilities)</option>
+              </select>
+              <input type="text" id="nlipContentInput" class="custom-input" placeholder="Message, or JSON in structured mode" onkeydown="if(event.key==='Enter') sendNLIPMessage()" aria-label="Message" />
+              <button class="custom-btn" id="nlipSendBtn" onclick="sendNLIPMessage()">Send</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="detailModal" class="modal-overlay" onclick="if(event.target===this) closeModal()" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 id="modalTitle">Details</h3>
+      <div id="modalContent" class="modal-body"></div>
+      <div class="modal-actions">
+        <button class="custom-btn btn-secondary" onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="authModal" class="modal-overlay" onclick="if(event.target===this) closeAuthModal()" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-card narrow">
+      <h3 id="authTitle">Access token</h3>
+      <label class="field-label" for="authTokenInput">The value of MCPTRACKER_TOKEN in the server's .env file</label>
+      <input type="password" id="authTokenInput" class="custom-input full" placeholder="Leave empty if the server has no token" onkeydown="if(event.key==='Enter') saveAuthToken()" />
+      <p class="field-hint">Saved in this browser only</p>
+      <div class="modal-actions">
+        <button class="custom-btn btn-secondary" onclick="closeAuthModal()">Cancel</button>
+        <button class="custom-btn" onclick="saveAuthToken()">Save token</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentView = 'tasks';
+    let cachedTasks = [];
+    let cachedVMs = [];
+    let cachedContainers = [];
+    let cachedPods = [];
+    let vmFilter = 'all';
+    let liveEvents = [];
+
+    // Line icon from the sprite at the top of the page.
+    const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+    const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
+    const fmtDateTime = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const sentence = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+    function getToken() {
+      return localStorage.getItem('mcptracker_token') || localStorage.getItem('musetrack_token') || '';
+    }
+
+    function getAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = getToken();
+      if (token) headers['Authorization'] = `Bearer ${token.trim()}`;
+      return headers;
+    }
+
+    // Every API error is shown as a toast and thrown, so nothing fails silently.
+    async function apiFetch(endpoint, options = {}) {
+      const res = await fetch(endpoint, {
+        ...options,
+        headers: { ...getAuthHeaders(), ...(options.headers || {}) }
+      });
+      if (res.status === 401) {
+        openAuthModal();
+        throw new Error('Authentication required');
+      }
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const j = await res.clone().json(); if (j.error) msg = j.error; } catch {}
+        if (!options.quiet) toast(msg, 'error');
+        throw new Error(msg);
+      }
+      return res;
+    }
+
+    function toast(message, kind = 'info', ms = 4500) {
+      let stack = document.getElementById('toastStack');
+      if (!stack) { stack = document.createElement('div'); stack.id = 'toastStack'; stack.setAttribute('aria-live', 'polite'); document.body.appendChild(stack); }
+      const el = document.createElement('div');
+      el.className = `toast ${kind}`;
+      el.textContent = message;
+      stack.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, ms);
+    }
+
+    function switchView(viewName, btnElement) {
+      currentView = viewName;
+      document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active-view'));
+      document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+
+      const target = document.getElementById(`view-${viewName}`);
+      if (target) target.classList.add('active-view');
+      if (btnElement) btnElement.classList.add('active');
+
+      if (['tasks', 'progress', 'complete'].includes(viewName)) loadTasks();
+      if (viewName === 'reminders') loadReminders();
+      if (viewName === 'projects') loadProjects();
+      if (viewName === 'schedule') loadSchedules();
+      if (viewName === 'devices') loadDevices();
+      if (viewName === 'vms') loadVMs();
+      if (viewName === 'containers') loadContainers();
+      if (viewName === 'pods') loadPods();
+      if (viewName === 'nlip') { loadNLIPPeers(); loadNLIPSessions(); }
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    }
+
+    /* ===========================
+       REAL-TIME MCP SSE STREAM
+       =========================== */
+    // One live connection drives the whole dashboard: AI activity, list changes
+    // made anywhere (other tabs, AI models, schedules), telemetry and reminders.
+    let streamConnected = false;
+    const changeHandlers = {
+      tasks: () => loadTasks(), reminders: () => loadReminders(), projects: () => loadProjects(),
+      schedules: () => loadSchedules(), devices: () => loadDevices(),
+      vms: () => loadVMs(), containers: () => loadContainers(), pods: () => loadPods(),
+      nlip_peers: () => loadNLIPPeers(), nlip_sessions: () => loadNLIPSessions(), nlip_consent: () => loadNLIPConsent(),
+    };
+    const pendingChanges = new Set();
+    let changeTimer = null;
+    function queueChange(topic) { // coalesce bursts of changes into one reload
+      pendingChanges.add(topic);
+      clearTimeout(changeTimer);
+      changeTimer = setTimeout(() => { pendingChanges.forEach(t => changeHandlers[t] && changeHandlers[t]()); pendingChanges.clear(); }, 150);
+    }
+
+    function handleStreamFrame(event, payload) {
+      if (event === 'init') {
+        liveEvents = payload.recent || [];
+        renderLiveFeed();
+        if (payload.telemetry) renderTelemetry(payload.telemetry);
+        if (payload.version) document.getElementById('brandVersion').textContent = 'v' + payload.version.split('.').slice(0, 2).join('.');
+        if (payload.node) document.getElementById('sidebarNodeName').textContent = payload.node;
+      } else if (event === 'telemetry') {
+        renderTelemetry(payload);
+      } else if (event === 'change') {
+        queueChange(payload.topic);
+      } else if (event === 'nlip_consent') {
+        onConsentRequested(payload);
+      } else if (event === 'reminder') {
+        toast(`Reminder: ${payload.title}`, 'ok', 10000);
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('MCPTRACKER reminder', { body: payload.title }); } catch {}
+      } else if (payload.action_message) {
+        if (payload.metadata && payload.metadata.cleared) liveEvents = [];
+        else { liveEvents.unshift(payload); if (liveEvents.length > 60) liveEvents.pop(); }
+        renderLiveFeed();
+      }
+    }
+
+    // The header and the sidebar show the same live state of the stream.
+    function setLiveState(live) {
+      const pill = document.getElementById('mcpLivePill');
+      pill.classList.toggle('disconnected', !live);
+      pill.querySelector('.live-text').textContent = live ? 'Live' : 'Reconnecting';
+      document.getElementById('nodeLamp').className = `lamp ${live ? 'ok' : 'warn'}`;
+      document.getElementById('nodeStatusText').textContent = live ? 'Connected' : 'Reconnecting';
+    }
+
+    async function startMcpStream() {
+      try {
+        const res = await fetch('/api/mcp/stream', { headers: getAuthHeaders() });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+
+        setLiveState(true);
+        if (!streamConnected) { streamConnected = true; initApp(); } // resync after a reconnect
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || '';
+
+          for (const chunk of parts) {
+            let event = '', data = '';
+            for (const line of chunk.split('\n')) {
+              if (line.startsWith('event:')) event = line.slice(6).trim();
+              else if (line.startsWith('data:')) data += line.slice(5).trim();
+            }
+            if (!data) continue; // keepalive comment
+            try { handleStreamFrame(event, JSON.parse(data)); } catch (e) { console.warn('stream frame', e); }
+          }
+        }
+      } catch {}
+      streamConnected = false;
+      setLiveState(false);
+      fetchTelemetry();
+      setTimeout(startMcpStream, 2500);
+    }
+
+    function renderLiveFeed() {
+      const logEl = document.getElementById('liveFeedLog');
+      const model = document.getElementById('liveModelLabel');
+      const pctEl = document.getElementById('livePercentLabel');
+      const action = document.getElementById('liveActionText');
+      const fill = document.getElementById('liveProgressFill');
+      if (!liveEvents.length) {
+        model.textContent = 'Waiting for an MCP client';
+        pctEl.textContent = '0%';
+        action.textContent = 'Idle. When an AI works on this device, each step shows up here';
+        action.classList.add('idle');
+        fill.className = 'progress-fill idle';
+        fill.style.transform = 'scaleX(0)';
+        document.getElementById('liveAgents').innerHTML = '';
+        logEl.innerHTML = '<div class="feed-empty">No activity yet. Run the demo or connect an AI to see it here.</div>';
+        return;
+      }
+
+      // Active agents: latest state of each model seen in the last 10 minutes.
+      const cutoff = Date.now() - 10 * 60 * 1000;
+      const agents = new Map();
+      for (const ev of liveEvents) {
+        if (!ev.model || ev.model === 'MCPTRACKER' || agents.has(ev.model)) continue;
+        if (ev.created_at && new Date(ev.created_at).getTime() < cutoff) continue;
+        agents.set(ev.model, ev);
+      }
+      document.getElementById('liveAgents').innerHTML = [...agents.values()].map(ev =>
+        `<span class="agent-chip"><span class="lamp ${escapeHtml(ev.status || 'running')}"></span><b>${escapeHtml(ev.model)}</b><span class="num">${Number(ev.progress) || 0}%</span></span>`
+      ).join('');
+
+      const latest = liveEvents[0];
+      const pct = Math.max(0, Math.min(100, Number(latest.progress) || 0));
+      const status = latest.status || 'running';
+      model.innerHTML = `<b>${escapeHtml(latest.model)}</b> · ${escapeHtml(latest.tool_name || 'activity')} · ${escapeHtml(latest.target_device || 'localhost')}`;
+      pctEl.innerHTML = `<b>${pct}%</b> ${escapeHtml(status)}`;
+      action.textContent = latest.action_message;
+      action.classList.remove('idle');
+      fill.className = `progress-fill ${escapeHtml(status)}`;
+      fill.style.transform = `scaleX(${pct / 100})`;
+
+      logEl.innerHTML = liveEvents.slice(0, 20).map(ev => `
+        <div class="live-feed-row ${ev.status === 'error' ? 'error' : ''}">
+          <span class="feed-time">${escapeHtml(fmtTime(ev.created_at))}</span>
+          <span class="feed-model" title="${escapeHtml(ev.model)}">${escapeHtml(ev.model)}</span>
+          <span class="feed-msg" title="${escapeHtml(ev.action_message)}">${escapeHtml(ev.action_message)}</span>
+          <span class="feed-pct">${Number(ev.progress) || 0}%</span>
+        </div>`).join('');
+    }
+
+    async function simulateMcp() {
+      try { await apiFetch('/api/mcp/simulate', { method: 'POST' }); } catch {}
+    }
+
+    async function clearLiveFeed() {
+      try {
+        await apiFetch('/api/mcp/events', { method: 'DELETE' });
+        liveEvents = [];
+        renderLiveFeed();
+      } catch {}
+    }
+
+    function openConnectAiModal() {
+      const origin = window.location.origin;
+      const tok = getToken();
+      const authHdr = tok ? `,\n         "headers": { "Authorization": "Bearer <your token>" }` : '';
+      const guide = `1. MCP clients that support HTTP (Claude Code, Cursor, VS Code, Windsurf)
+   Add an MCP server of type "http" pointing at:
+       ${origin}/mcp
+   e.g. JSON config:
+       "mcptracker": {
+         "type": "http",
+         "url": "${origin}/mcp"${authHdr}
+       }
+
+2. Stdio-only clients (Gemini CLI, Claude Desktop): use the built-in bridge
+       "mcptracker": {
+         "command": "/opt/mcptracker/mcptracker",
+         "args": ["bridge"],
+         "env": { "MCPTRACKER_URL": "${origin}", "MCPTRACKER_TOKEN": "", "MCP_MODEL_NAME": "Gemini" }
+       }
+
+Once connected, every tool the model calls appears here live, and the model is told
+to call report_live_activity before each step.
+
+3. Raw JSON-RPC 2.0 (custom agents)
+   POST ${origin}/api/mcp/rpc
+
+   Example tools/call payload:
+   {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "tools/call",
+     "params": {
+       "name": "report_live_activity",
+       "arguments": {
+         "model": "Claude / Muse / Llama",
+         "action_message": "CURRENTLY I AM OPENING THE MUSIC FOLDER",
+         "progress": 40,
+         "status": "running",
+         "sync_task": true
+       }
+     }
+   }
+
+4. Webhook (Python, Bash, an Ollama wrapper, any LLM)
+   curl -X POST ${origin}/api/mcp/events \\
+     -H "Content-Type: application/json" \\
+     -d '{"model":"Llama 3.2","tool_name":"fs.open","action_message":"CURRENTLY I AM OPENING THE MUSIC FOLDER","progress":35,"status":"running"}'`;
+
+      openDetailModal('Connect an AI to MCPTRACKER', guide);
+    }
+
+    /* ===========================
+       TELEMETRY & AI DISPATCH
+       =========================== */
+    function renderTelemetry(d) {
+      const known = v => v && v !== 'N/A';
+      const parts = [
+        ['CPU', typeof d.cpuPercent === 'number' && d.cpuPercent >= 0 ? `${d.cpuPercent.toFixed(1)}%` : 'measuring'],
+        ['RAM', d.usedMemoryMb != null ? `${d.usedMemoryMb} / ${d.totalMemoryMb} MB` : (d.systemRam || 'unknown')],
+      ];
+      if (known(d.temperature)) parts.push(['Temp', d.temperature]);
+      if (known(d.throttled)) parts.push(['Throttle', d.throttled]); // Raspberry Pi only
+      document.getElementById('telemetryBadge').innerHTML = parts.map(([k, v]) =>
+        `<span class="readout">${k}<b>${escapeHtml(v)}</b></span>`).join('');
+      if (d.nodeName) document.getElementById('sidebarNodeName').textContent = d.nodeName;
+    }
+
+    async function fetchTelemetry() {
+      try {
+        renderTelemetry(await (await apiFetch('/api/system/status', { quiet: true })).json());
+      } catch {
+        document.getElementById('telemetryBadge').innerHTML = '<span class="readout off">Telemetry unavailable</span>';
+      }
+    }
+
+    function showSystemInfo() {
+      apiFetch('/api/system/status').then(r => r.json()).then(d => {
+        openDetailModal('Device telemetry', JSON.stringify(d, null, 2));
+      }).catch(() => {});
+    }
+
+    async function dispatchAI() {
+      const prompt = document.getElementById('musePrompt').value.trim();
+      if (!prompt) return;
+      const provider = document.getElementById('museProviderSelect').value;
+      const targetDevice = document.getElementById('museTargetDeviceSelect').value;
+      const btn = document.getElementById('museBtn');
+      const box = document.getElementById('museResponse');
+
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      box.style.display = 'block';
+      box.textContent = `Sending to ${provider} on ${targetDevice === 'localhost' ? 'this device' : targetDevice}…`;
+
+      // The server reports every dispatch step to the live feed and tracks it as a task.
+      try {
+        const res = await apiFetch('/api/muse/dispatch', {
+          method: 'POST',
+          body: JSON.stringify({ prompt, aiProvider: provider, target_device: targetDevice })
+        });
+        const data = await res.json();
+        const meta = `${data.type}${data.model ? ' · ' + data.model : ''} · ${(data.durationMs / 1000).toFixed(1)} s · task ${data.taskId}`;
+        box.textContent = `${data.answer || JSON.stringify(data, null, 2)}\n\n${meta}`;
+        document.getElementById('musePrompt').value = '';
+      } catch (err) {
+        box.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Dispatch';
+      }
+    }
+
+    /* ===========================
+       NLIP AGENTS (ECMA-430 / ECMA-431)
+       =========================== */
+    // Peers, sessions and consent requests live on the server. The live stream
+    // says when they change, so nothing here polls.
+    const NLIP_MAX_ATTACHMENT = 2 * 1024 * 1024;
+    let nlipPeers = [];
+    let nlipSessions = [];
+    let nlipPending = [];
+    let nlipActiveSession = newNLIPSessionId();
+    let nlipAttachment = null; // { name, mime, base64 }
+    let nlipPeersLoaded = false;
+    let consentTimer = null;
+
+    function newNLIPSessionId() {
+      return 'sess-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function selectedNLIPPeer() {
+      const id = document.getElementById('nlipPeerSelect').value;
+      return id ? nlipPeers.find(p => String(p.id) === id) || null : null;
+    }
+
+    function updateNLIPBadge() {
+      const badge = document.getElementById('badge-nlip');
+      badge.textContent = nlipPending.length || nlipPeers.filter(p => !p.builtin).length;
+      badge.classList.toggle('alert', nlipPending.length > 0);
+      badge.title = nlipPending.length ? `${nlipPending.length} request(s) waiting for approval` : 'Saved agents';
+    }
+
+    async function loadNLIPPeers(selectId) {
+      try {
+        nlipPeers = await (await apiFetch('/api/nlip/agents')).json();
+      } catch { return; }
+      const sel = document.getElementById('nlipPeerSelect');
+      const prev = selectId != null ? String(selectId) : sel.value;
+      sel.innerHTML = nlipPeers.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('') +
+        '<option value="">Custom URL…</option>';
+      const keep = nlipPeersLoaded && [...sel.options].some(o => o.value === prev);
+      sel.value = keep ? prev : String(nlipPeers[0] ? nlipPeers[0].id : '');
+      nlipPeersLoaded = true;
+      if (keep && selectId == null) { // same selection: refresh details, keep what the user typed
+        renderNLIPCapBar(selectedNLIPPeer());
+        document.getElementById('nlipDeletePeerBtn').disabled = !selectedNLIPPeer() || !!selectedNLIPPeer().builtin;
+      } else {
+        onNLIPPeerChange();
+      }
+      document.getElementById('nlipInboundUrl').textContent = `${location.origin}/nlip`;
+      updateNLIPBadge();
+    }
+
+    function onNLIPPeerChange() {
+      const peer = selectedNLIPPeer();
+      const urlEl = document.getElementById('nlipTargetUrl');
+      const tokEl = document.getElementById('nlipPeerToken');
+      tokEl.value = '';
+      if (peer) {
+        urlEl.value = peer.url;
+        urlEl.readOnly = true; // a saved peer's token only ever goes to its saved URL
+        tokEl.placeholder = peer.has_token ? 'Saved token (type to replace)' : 'Bearer token (optional)';
+      } else {
+        if (nlipPeers.some(p => p.url === urlEl.value)) urlEl.value = '';
+        urlEl.readOnly = false;
+        tokEl.placeholder = 'Bearer token (optional)';
+      }
+      document.getElementById('nlipDeletePeerBtn').disabled = !peer || !!peer.builtin;
+      renderNLIPCapBar(peer);
+    }
+
+    function nlipStatusClass(status) {
+      if (status === 'online' || status === 'local') return 'tag-running';
+      if (!status || status === 'saved') return 'tag-info';
+      return 'tag-pending';
+    }
+
+    function renderNLIPCapBar(peer) {
+      const bar = document.getElementById('nlipCapBar');
+      if (!peer) {
+        bar.innerHTML = '<span class="muted-line">Custom URL. Discover checks what the agent supports, Save keeps it in the list.</span>';
+        return;
+      }
+      const chips = list => (list || []).map(x => `<span class="nlip-chip">${escapeHtml(x)}</span>`).join('');
+      const details = [peer.auth_profile, peer.runtime, peer.last_seen_at ? `seen ${fmtDateTime(peer.last_seen_at)}` : '']
+        .filter(Boolean).map(escapeHtml).join(' · ');
+      bar.innerHTML = `
+        <span class="nlip-peer-name" title="${peer.has_token ? 'Token saved' : 'No token'}">${icon(peer.has_token ? 'lock' : 'unlock')}${escapeHtml(peer.name)}</span>
+        <span class="badge-tag ${nlipStatusClass(peer.last_status)}">${escapeHtml(sentence(peer.last_status || 'saved'))}</span>
+        <span>${details}</span>
+        ${chips(peer.supported_formats)}${chips(peer.capabilities)}`;
+    }
+
+    function nlipTargetBody() {
+      const peer = selectedNLIPPeer();
+      const bearer_token = document.getElementById('nlipPeerToken').value.trim();
+      if (peer) return { peer_id: peer.id, bearer_token };
+      const target_url = document.getElementById('nlipTargetUrl').value.trim();
+      if (!target_url) { toast('Pick an agent or type its URL first', 'error'); return null; }
+      return { target_url, bearer_token };
+    }
+
+    async function discoverNLIPAgent() {
+      const target = nlipTargetBody();
+      if (!target) return;
+      const btn = document.getElementById('nlipDiscoverBtn');
+      btn.disabled = true; btn.textContent = 'Checking…';
+      try {
+        const data = await (await apiFetch('/api/nlip/discover', { method: 'POST', body: JSON.stringify(target) })).json();
+        document.getElementById('nlipPeerToken').value = '';
+        await loadNLIPPeers(data.peer ? data.peer.id : undefined);
+        const name = data.peer ? data.peer.name : 'The agent';
+        if (data.success) toast(`${name} answered${data.token_echoed ? ' and echoed the correlation token' : ''}`, 'ok');
+        else toast(`${name} answered HTTP ${data.http_status}${data.http_status === 401 ? ': it needs a token' : ''}`, 'error');
+      } catch {} finally { btn.disabled = false; btn.textContent = 'Discover'; }
+    }
+
+    async function saveNLIPPeer() {
+      const peer = selectedNLIPPeer();
+      if (peer && peer.builtin) return toast('This device is built in, so there is nothing to save', 'info');
+      const url = document.getElementById('nlipTargetUrl').value.trim();
+      if (!url) return toast('Type the agent URL first', 'error');
+      const name = prompt('Name for this NLIP agent:', peer ? peer.name : '');
+      if (name === null) return; // cancelled
+      try {
+        const bearer_token = document.getElementById('nlipPeerToken').value.trim();
+        const data = await (await apiFetch('/api/nlip/agents', { method: 'POST', body: JSON.stringify({ name: name.trim(), url, bearer_token }) })).json();
+        document.getElementById('nlipPeerToken').value = '';
+        await loadNLIPPeers(data.id);
+        toast('Agent saved', 'ok');
+      } catch {}
+    }
+
+    async function deleteNLIPPeer() {
+      const peer = selectedNLIPPeer();
+      if (!peer || peer.builtin || !confirm(`Remove "${peer.name}" from saved agents?`)) return;
+      try {
+        await apiFetch(`/api/nlip/agents/${encodeURIComponent(peer.id)}`, { method: 'DELETE' });
+        await loadNLIPPeers('self');
+      } catch {}
+    }
+
+    async function loadNLIPSessions() {
+      try { nlipSessions = await (await apiFetch('/api/nlip/sessions')).json(); } catch { return; }
+      renderNLIPSessions();
+    }
+
+    function renderNLIPSessions() {
+      const list = [...nlipSessions];
+      if (!list.some(s => s.id === nlipActiveSession)) list.unshift({ id: nlipActiveSession, title: 'New session', turn_count: 0 });
+      document.getElementById('nlipSessionTabs').innerHTML = list.map(s => `
+        <button class="filter-chip ${s.id === nlipActiveSession ? 'active' : ''}" data-session="${escapeHtml(s.id)}"
+          title="${escapeHtml(s.peer_name || s.id)}">${escapeHtml(s.title || s.id)}${Number(s.turn_count) ? ` <span class="num">${Number(s.turn_count)}</span>` : ''}</button>`).join('');
+      renderNLIPTranscript();
+    }
+
+    function renderNLIPTranscript() {
+      const box = document.getElementById('nlipTranscript');
+      const s = nlipSessions.find(x => x.id === nlipActiveSession);
+      if (!s || !s.turns || !s.turns.length) {
+        box.innerHTML = '<div class="feed-empty">No messages in this session yet. Pick an agent and send one.</div>';
+        return;
+      }
+      box.innerHTML = s.turns.map(t => {
+        const ok = t.http_status >= 200 && t.http_status < 300;
+        return `
+          <div class="nlip-turn">
+            <div class="nlip-turn-meta">
+              <span class="num">#${Number(t.turn_number)} · ${escapeHtml(fmtTime(t.timestamp))} · ${escapeHtml(t.mode)}</span>
+              <span class="badge-tag ${ok ? 'tag-running' : 'tag-error'}">HTTP ${Number(t.http_status)}</span>
+              ${t.token_echoed ? '<span class="badge-tag tag-plain">Token echoed</span>' : ''}
+            </div>
+            <div class="nlip-you"><span class="who">You to ${escapeHtml(s.peer_name || t.target_url)}</span>${escapeHtml(t.request_summary)}</div>
+            <div class="nlip-agent"><span class="who">Reply</span>${escapeHtml(t.response_summary)}</div>
+            <details><summary>Envelopes (JSON)</summary><pre>${escapeHtml(JSON.stringify({ sent: t.sent_envelope, received: t.received_message }, null, 2))}</pre></details>
+          </div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function startNewNLIPSession() {
+      nlipActiveSession = newNLIPSessionId();
+      renderNLIPSessions();
+      document.getElementById('nlipContentInput').focus();
+    }
+
+    async function clearNLIPSessions() {
+      if (!nlipSessions.length || !confirm('Forget all NLIP sessions?')) return;
+      try { await apiFetch('/api/nlip/sessions', { method: 'DELETE' }); nlipSessions = []; startNewNLIPSession(); } catch {}
+    }
+
+    function handleNLIPFileSelect(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > NLIP_MAX_ATTACHMENT) {
+        toast('Attachments can be up to 2 MB', 'error');
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        nlipAttachment = { name: file.name, mime: file.type || 'application/octet-stream', base64: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+        document.getElementById('nlipFileLabel').textContent = `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`;
+        document.getElementById('nlipClearFile').hidden = false;
+      };
+      reader.onerror = () => toast('Could not read that file', 'error');
+      reader.readAsDataURL(file);
+    }
+
+    function clearNLIPAttachment() {
+      nlipAttachment = null;
+      document.getElementById('nlipFileInput').value = '';
+      document.getElementById('nlipFileLabel').textContent = 'Up to 2 MB';
+      document.getElementById('nlipClearFile').hidden = true;
+    }
+
+    function fillNLIPLocation() {
+      if (!navigator.geolocation || !window.isSecureContext) {
+        return toast('Browsers only share location on https or localhost pages. Type it as lat,lon instead', 'error');
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => { document.getElementById('nlipLocation').value = `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`; },
+        err => toast(`Location unavailable: ${err.message}`, 'error'),
+        { timeout: 10000 });
+    }
+
+    async function sendNLIPMessage() {
+      const raw = document.getElementById('nlipContentInput').value.trim();
+      if (!raw) return;
+      const target = nlipTargetBody();
+      if (!target) return;
+      const mode = document.getElementById('nlipFormatSelect').value;
+      const control = mode === 'control';
+      const [format, subformat] = control ? ['text', 'english'] : mode.split('|');
+      let content = raw;
+      if (format === 'structured') {
+        try { content = JSON.parse(raw); } catch { return toast('Structured mode needs valid JSON, for example {"query":"status"}', 'error'); }
+      }
+      const body = { ...target, session_id: nlipActiveSession, control, format, subformat, content,
+        location: document.getElementById('nlipLocation').value.trim() };
+      if (nlipAttachment) Object.assign(body, {
+        attachment_name: nlipAttachment.name, attachment_mime: nlipAttachment.mime, attachment_base64: nlipAttachment.base64 });
+
+      const btn = document.getElementById('nlipSendBtn');
+      btn.disabled = true; btn.textContent = 'Sending…';
+      try {
+        const data = await (await apiFetch('/api/nlip/send', { method: 'POST', body: JSON.stringify(body) })).json();
+        document.getElementById('nlipContentInput').value = '';
+        document.getElementById('nlipPeerToken').value = '';
+        clearNLIPAttachment();
+        if (data.session) {
+          nlipSessions = [data.session, ...nlipSessions.filter(s => s.id !== data.session.id)];
+          nlipActiveSession = data.session.id;
+          renderNLIPSessions();
+        }
+        if (!data.success) toast(`The agent answered HTTP ${data.http_status}`, 'error');
+      } catch {} finally { btn.disabled = false; btn.textContent = 'Send'; }
+    }
+
+    // ----- consent requests from other agents (shown on every view) -----
+    const consentActions = {
+      containers: 'list your Docker containers', pods: 'list your Kubernetes pods', vms: 'list your virtual machines',
+      telemetry: 'read this device\'s status', ai: 'ask your AI',
+    };
+
+    async function loadNLIPConsent() {
+      try {
+        const data = await (await apiFetch('/api/nlip/consent', { quiet: true })).json();
+        nlipPending = data.pending || [];
+        const sel = document.getElementById('nlipConsentMode');
+        if (data.mode && document.activeElement !== sel) sel.value = data.mode;
+      } catch { return; }
+      renderConsentDock();
+    }
+
+    function renderConsentDock() {
+      const dock = document.getElementById('consentDock');
+      updateNLIPBadge();
+      if (!nlipPending.length) {
+        dock.hidden = true;
+        dock.innerHTML = '';
+        clearInterval(consentTimer); consentTimer = null;
+        return;
+      }
+      dock.hidden = false;
+      dock.innerHTML = nlipPending.map(c => `
+        <div class="consent-card">
+          <div>
+            <div class="consent-title">${icon('alert')}An agent wants to ${escapeHtml(consentActions[c.action] || c.action)}</div>
+            <div class="consent-meta">From ${escapeHtml(c.caller_addr)} · ${escapeHtml(c.caller_agent)} · session ${escapeHtml(c.session_id)}</div>
+            <div class="consent-summary">“${escapeHtml(c.summary)}”</div>
+            <div class="muted-line">Read-only on this device. Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
+          </div>
+          <div class="item-actions">
+            <button class="sm-btn primary" data-consent="${escapeHtml(c.id)}" data-approved="1">Approve</button>
+            <button class="sm-btn" data-consent="${escapeHtml(c.id)}" data-approved="0">Deny</button>
+          </div>
+        </div>`).join('');
+      tickConsentCountdown();
+      if (!consentTimer) consentTimer = setInterval(tickConsentCountdown, 1000); // local only, no network
+    }
+
+    function tickConsentCountdown() {
+      document.querySelectorAll('.consent-countdown').forEach(el => {
+        el.textContent = `${Math.max(0, Math.round((new Date(el.dataset.expires) - Date.now()) / 1000))}s`;
+      });
+    }
+
+    async function decideNLIPConsent(id, approved) {
+      try {
+        await apiFetch('/api/nlip/consent', { method: 'POST', body: JSON.stringify({ id, approved }) });
+        toast(approved ? 'Request approved' : 'Request denied', approved ? 'ok' : 'info');
+      } catch {}
+      nlipPending = nlipPending.filter(c => c.id !== id);
+      renderConsentDock();
+    }
+
+    async function updateNLIPConsentMode() {
+      const mode = document.getElementById('nlipConsentMode').value;
+      try {
+        await apiFetch('/api/nlip/consent', { method: 'POST', body: JSON.stringify({ mode }) });
+        toast('Inbound request setting saved', 'ok');
+      } catch { loadNLIPConsent(); }
+    }
+
+    function onConsentRequested(c) {
+      if (!nlipPending.some(x => x.id === c.id)) nlipPending.push(c);
+      renderConsentDock();
+      const what = consentActions[c.action] || c.action;
+      toast(`An agent at ${c.caller_addr} wants to ${what}. Approve or deny it at the top of the page`, 'info', 9000);
+      try { if (window.Notification && Notification.permission === 'granted') new Notification('MCPTRACKER: approval needed', { body: `${c.caller_addr} wants to ${what}` }); } catch {}
+    }
+
+    document.getElementById('nlipSessionTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-session]');
+      if (!b) return;
+      nlipActiveSession = b.dataset.session;
+      renderNLIPSessions();
+    });
+    document.getElementById('consentDock').addEventListener('click', e => {
+      const b = e.target.closest('[data-consent]');
+      if (b) decideNLIPConsent(b.dataset.consent, b.dataset.approved === '1');
+    });
+
+    /* ===========================
+       TASKS, REMINDERS, PROJECTS, SCHEDULES, DEVICES
+       =========================== */
+    async function loadTasks() {
+      try {
+        const res = await apiFetch('/api/tasks');
+        cachedTasks = await res.json();
+        renderTasks(cachedTasks);
+      } catch {}
+    }
+
+    function renderTasks(tasks) {
+      const lists = { pending: document.getElementById('taskList'), progress: document.getElementById('progressList'), complete: document.getElementById('completeList') };
+      const counts = { pending: 0, progress: 0, complete: 0 };
+      const html = { pending: [], progress: [], complete: [] };
+      const next = {
+        pending: ['progress', 'Start'],
+        progress: ['complete', 'Finish'],
+        complete: ['pending', 'Reopen'],
+      };
+      tasks.forEach(t => {
+        if (!html[t.status]) return;
+        counts[t.status]++;
+        const prio = ['low', 'medium', 'high', 'critical'].includes(t.priority) ? t.priority : 'medium';
+        const [to, label] = next[t.status];
+        html[t.status].push(`
+          <div class="item-card">
+            <div class="item-details">
+              <h4>${escapeHtml(t.title)}</h4>
+              <p>
+                <span class="badge-tag prio-${prio}">${sentence(prio)}</span>
+                <span>Device <code>${escapeHtml(t.target_device || 'localhost')}</code></span>
+                ${t.updated_at ? `<span class="num">Updated ${escapeHtml(fmtDateTime(t.updated_at))}</span>` : ''}
+              </p>
+            </div>
+            <div class="item-actions">
+              ${t.result && t.result.trim() ? `<button class="sm-btn ghost" onclick="viewTaskResult(${Number(t.id)})">Output</button>` : ''}
+              <button class="sm-btn" onclick="updateTaskStatus(${Number(t.id)}, '${to}')">${label}</button>
+              <button class="sm-btn icon-only btn-danger" onclick="deleteTask(${Number(t.id)})" title="Delete task" aria-label="Delete task">${icon('trash')}</button>
+            </div>
+          </div>`);
+      });
+      const empty = {
+        pending: 'No pending tasks. Add one above, or dispatch a prompt to create a tracked task.',
+        progress: 'Nothing in progress right now.',
+        complete: 'No completed tasks yet.',
+      };
+      for (const k of Object.keys(lists)) lists[k].innerHTML = html[k].join('') || `<div class="empty-msg">${empty[k]}</div>`;
+      document.getElementById('badge-tasks').textContent = counts.pending;
+      document.getElementById('badge-progress').textContent = counts.progress;
+      document.getElementById('badge-complete').textContent = counts.complete;
+    }
+
+    async function createTask() {
+      const title = document.getElementById('taskTitle').value.trim();
+      const priority = document.getElementById('taskPriority').value;
+      if (!title) return;
+      try {
+        await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ title, priority, status: 'pending' }) });
+        document.getElementById('taskTitle').value = '';
+      } catch {}
+    }
+
+    async function updateTaskStatus(id, status) {
+      try { await apiFetch(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); } catch {}
+    }
+
+    async function deleteTask(id) { deleteItem('tasks', id); }
+
+    function viewTaskResult(id) {
+      const t = cachedTasks.find(x => x.id === id);
+      if (t) openDetailModal(`Task ${t.id}: ${t.title}`, t.result || 'No output');
+    }
+
+    async function loadReminders() {
+      try {
+        const list = await (await apiFetch('/api/reminders')).json();
+        document.getElementById('badge-reminders').textContent = list.filter(r => !r.is_done).length;
+        document.getElementById('reminderList').innerHTML = list.length ? list.map(r => `
+          <div class="item-card ${r.is_done ? 'dim' : ''}">
+            <div class="item-details"><h4>${escapeHtml(r.title)}</h4>
+              <p><span class="badge-tag ${r.is_done ? 'tag-plain' : 'tag-pending'}">${r.is_done ? 'Fired' : 'Upcoming'}</span>
+              <span class="num">${escapeHtml(fmtDateTime(r.due_at))}</span></p></div>
+            <button class="sm-btn icon-only btn-danger" onclick="deleteItem('reminders', ${Number(r.id)})" title="Delete reminder" aria-label="Delete reminder">${icon('trash')}</button>
+          </div>
+        `).join('') : '<div class="empty-msg">No reminders. Pick a time and the dashboard alerts you when it is due.</div>';
+      } catch {}
+    }
+
+    async function createReminder() {
+      const title = document.getElementById('reminderTitle').value.trim();
+      const due = document.getElementById('reminderDue').value; // local time from the picker
+      if (!title) return;
+      try {
+        await apiFetch('/api/reminders', { method: 'POST', body: JSON.stringify({ title, due_at: due ? new Date(due).toISOString() : '' }) });
+        document.getElementById('reminderTitle').value = '';
+        document.getElementById('reminderDue').value = '';
+        try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch {}
+      } catch {}
+    }
+
+    async function deleteItem(kind, id) {
+      try { await apiFetch(`/api/${kind}/${id}`, { method: 'DELETE' }); } catch {}
+    }
+
+    async function loadProjects() {
+      try {
+        const list = await (await apiFetch('/api/projects')).json();
+        document.getElementById('badge-projects').textContent = list.length;
+        document.getElementById('projectList').innerHTML = list.length ? list.map(p => `
+          <div class="item-card">
+            <div class="item-details"><h4>${escapeHtml(p.name)}</h4>${p.description ? `<p>${escapeHtml(p.description)}</p>` : ''}</div>
+            <button class="sm-btn icon-only btn-danger" onclick="deleteItem('projects', ${Number(p.id)})" title="Delete project" aria-label="Delete project">${icon('trash')}</button>
+          </div>
+        `).join('') : '<div class="empty-msg">No projects yet.</div>';
+      } catch {}
+    }
+
+    async function createProject() {
+      const name = document.getElementById('projectName').value.trim();
+      if (!name) return;
+      try {
+        await apiFetch('/api/projects', { method: 'POST', body: JSON.stringify({ name }) });
+        document.getElementById('projectName').value = '';
+      } catch {}
+    }
+
+    async function loadSchedules() {
+      try {
+        const list = await (await apiFetch('/api/schedules')).json();
+        document.getElementById('badge-schedule').textContent = list.length;
+        cachedSchedules = list;
+        document.getElementById('scheduleList').innerHTML = list.length ? list.map(s => `
+          <div class="item-card ${s.is_active ? '' : 'dim'}">
+            <div class="item-details">
+              <h4>${escapeHtml(s.name)} ${s.is_active ? '' : '<span class="badge-tag tag-plain">Paused</span>'}</h4>
+              <p><span>Cron <code>${escapeHtml(s.cron_pattern)}</code></span><span>Runs <code>${escapeHtml(s.command)}</code></span></p>
+              <p class="num">
+                ${s.cron_error ? `<span class="badge-tag tag-error">${escapeHtml(s.cron_error)}</span>` : ''}
+                ${s.is_active && s.next_run_at ? `<span>Next ${escapeHtml(fmtDateTime(s.next_run_at))}</span>` : ''}
+                <span>${s.last_run_at ? `Last ${escapeHtml(fmtDateTime(s.last_run_at))}` : 'Never run'}</span>
+              </p>
+            </div>
+            <div class="item-actions">
+              ${s.last_result ? `<button class="sm-btn ghost" onclick="viewScheduleResult(${Number(s.id)})">Output</button>` : ''}
+              <button class="sm-btn" onclick="runSchedule(${Number(s.id)}, this)">Run now</button>
+              <button class="sm-btn" onclick="toggleSchedule(${Number(s.id)}, ${s.is_active ? 0 : 1})">${s.is_active ? 'Pause' : 'Resume'}</button>
+              <button class="sm-btn icon-only btn-danger" onclick="deleteItem('schedules', ${Number(s.id)})" title="Delete schedule" aria-label="Delete schedule">${icon('trash')}</button>
+            </div>
+          </div>
+        `).join('') : '<div class="empty-msg">No schedules. Use cron syntax such as */15 * * * * or @daily.</div>';
+      } catch {}
+    }
+
+    let cachedSchedules = [];
+    function viewScheduleResult(id) {
+      const s = cachedSchedules.find(x => x.id === id);
+      if (s) openDetailModal(`Schedule: ${s.name}`, s.last_result || 'No output yet');
+    }
+    async function runSchedule(id, btn) {
+      btn.disabled = true; btn.textContent = 'Running…';
+      try {
+        const data = await (await apiFetch(`/api/schedules/${id}/run`, { method: 'POST' })).json();
+        openDetailModal('Schedule result', data.result || 'Done.');
+      } catch {} finally { btn.disabled = false; btn.textContent = 'Run now'; }
+    }
+    async function toggleSchedule(id, active) {
+      try { await apiFetch(`/api/schedules/${id}`, { method: 'PATCH', body: JSON.stringify({ is_active: active }) }); } catch {}
+    }
+
+    async function createSchedule() {
+      const name = document.getElementById('schedName').value.trim();
+      const cron_pattern = document.getElementById('schedCron').value.trim();
+      const command = document.getElementById('schedCmd').value.trim() || 'muse: status';
+      if (!name || !cron_pattern) return toast('Job name and cron pattern are required', 'error');
+      try {
+        await apiFetch('/api/schedules', { method: 'POST', body: JSON.stringify({ name, cron_pattern, command }) });
+        document.getElementById('schedName').value = document.getElementById('schedCron').value = document.getElementById('schedCmd').value = '';
+      } catch {}
+    }
+
+    async function loadDevices() {
+      try {
+        const list = await (await apiFetch('/api/devices')).json();
+        document.getElementById('badge-devices').textContent = list.length;
+        const sel = document.getElementById('museTargetDeviceSelect');
+        const prev = sel.value;
+        sel.innerHTML = '<option value="localhost">This device</option>' +
+          list.map(d => `<option value="${escapeHtml(d.hostname)}">${escapeHtml(d.hostname)}</option>`).join('');
+        if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+        document.getElementById('deviceGrid').innerHTML = list.length ? list.map(d => {
+          const st = d.status === 'online' ? 'tag-running' : d.status === 'checking' ? 'tag-pending' : 'tag-plain';
+          const latency = d.status === 'online' && d.latency_ms != null && d.latency_ms >= 0 ? ` · ${Number(d.latency_ms)} ms` : '';
+          return `
+          <div class="device-box">
+            <div>
+              <div class="device-head">
+                <h4>${escapeHtml(d.hostname)}</h4>
+                <span class="badge-tag ${st}">${escapeHtml(sentence(d.status))}</span>
+              </div>
+              <div class="device-meta">
+                <span class="num"><code>${escapeHtml(d.ip_address)}</code>${latency}</span>
+                ${d.last_ping ? `<span class="num">Checked ${escapeHtml(fmtTime(d.last_ping))}</span>` : ''}
+              </div>
+            </div>
+            <div class="item-actions">
+              <button class="sm-btn" onclick="pingDevice(${Number(d.id)}, this)">Ping</button>
+              <button class="sm-btn icon-only btn-danger" onclick="deleteItem('devices', ${Number(d.id)})" title="Remove device" aria-label="Remove device">${icon('trash')}</button>
+            </div>
+          </div>`;
+        }).join('') : '<div class="empty-msg" style="grid-column:1/-1;">No devices yet. Add a hostname and IP address to watch it.</div>';
+      } catch {}
+    }
+
+    async function pingDevice(id, btn) {
+      btn.disabled = true; btn.textContent = '…';
+      try {
+        const d = await (await apiFetch('/api/devices/ping', { method: 'POST', body: JSON.stringify({ id }) })).json();
+        toast(`Device is ${d.status}${d.status === 'online' ? ` · ${d.latency_ms} ms` : ''}`, d.status === 'online' ? 'ok' : 'error');
+      } catch {} finally { btn.disabled = false; btn.textContent = 'Ping'; }
+    }
+
+    async function addDevice() {
+      const hostname = document.getElementById('devHostname').value.trim();
+      const ip_address = document.getElementById('devIp').value.trim();
+      if (!hostname || !ip_address) return toast('Hostname and IP address are required', 'error');
+      try {
+        await apiFetch('/api/devices', { method: 'POST', body: JSON.stringify({ hostname, ip_address, device_type: 'sbc' }) });
+        document.getElementById('devHostname').value = document.getElementById('devIp').value = '';
+      } catch {}
+    }
+
+    async function pingAllDevices() {
+      try {
+        const r = await (await apiFetch('/api/devices/ping-all', { method: 'POST' })).json();
+        const up = (r.results || []).filter(x => x.status === 'online').length;
+        toast(`${up} of ${(r.results || []).length} devices online`, 'ok');
+      } catch {}
+    }
+
+    /* ===========================
+       INFRASTRUCTURE: VMs, CONTAINERS, PODS
+       =========================== */
+    async function loadVMs() {
+      const listEl = document.getElementById('vmList');
+      listEl.innerHTML = '<div class="empty-msg">Looking for KVM, VirtualBox and VMware…</div>';
+      try {
+        const data = await (await apiFetch('/api/infra/vms')).json();
+        cachedVMs = data.vms || [];
+        document.getElementById('badge-vms').innerText = cachedVMs.length;
+
+        const p = data.providers || {};
+        document.getElementById('vmProviderStatus').innerHTML = [['kvm', 'KVM (virsh)'], ['virtualbox', 'VirtualBox'], ['vmware', 'VMware (vmrun)']]
+          .map(([k, label]) => `<span class="badge-tag ${p[k] ? 'tag-running' : 'tag-plain'}">${label} ${p[k] ? 'found' : 'not installed'}</span>`).join('');
+        renderVMs();
+      } catch (e) {
+        listEl.innerHTML = `<div class="empty-msg">Could not load virtual machines: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function setVmFilter(filter, btn) {
+      vmFilter = filter;
+      document.querySelectorAll('#view-vms .filter-chip').forEach(c => c.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderVMs();
+    }
+
+    function renderVMs(searchTerm = '') {
+      const listEl = document.getElementById('vmList');
+      const filtered = cachedVMs.filter(vm => {
+        const matchProv = vmFilter === 'all' || vm.provider === vmFilter;
+        const matchSearch = !searchTerm || vm.name.toLowerCase().includes(searchTerm) || vm.providerLabel.toLowerCase().includes(searchTerm);
+        return matchProv && matchSearch;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="empty-msg">No virtual machines for this filter.</div>';
+        return;
+      }
+
+      const btn = (vm, action, label, danger) =>
+        `<button class="sm-btn${danger ? ' btn-danger' : ''}" onclick="vmAction('${escapeAttr(vm.provider)}','${escapeAttr(vm.id)}','${action}')">${label}</button>`;
+      listEl.innerHTML = filtered.map(vm => `
+        <div class="item-card">
+          <div class="item-details">
+            <h4>${escapeHtml(vm.name)}</h4>
+            <p>
+              <span class="badge-tag ${vm.state === 'running' ? 'tag-running' : vm.state === 'paused' ? 'tag-pending' : 'tag-plain'}">${escapeHtml(sentence(vm.rawState))}</span>
+              <span>${escapeHtml(vm.providerLabel)}</span>
+            </p>
+          </div>
+          <div class="item-actions">
+            ${vm.state !== 'running' ? btn(vm, 'start', 'Start') : ''}
+            ${vm.state === 'running' ? btn(vm, 'reboot', 'Reboot') : ''}
+            ${vm.state === 'running' ? btn(vm, 'stop', 'Stop', true) : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function vmAction(provider, id, action) {
+      try {
+        const data = await (await apiFetch('/api/infra/vms/action', { method: 'POST', body: JSON.stringify({ provider, id, action }) })).json();
+        toast(data.output || 'Done', 'ok');
+      } catch {}
+    }
+
+    async function loadContainers() {
+      const listEl = document.getElementById('containerList');
+      listEl.innerHTML = '<div class="empty-msg">Asking Docker for containers…</div>';
+      try {
+        const data = await (await apiFetch('/api/infra/containers')).json();
+        cachedContainers = data.containers || [];
+        document.getElementById('badge-containers').innerText = cachedContainers.length;
+
+        if (data.error) {
+          listEl.innerHTML = `<div class="empty-msg">${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        renderContainers();
+      } catch (e) {
+        listEl.innerHTML = `<div class="empty-msg">Could not load: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function renderContainers(searchTerm = '') {
+      const listEl = document.getElementById('containerList');
+      const filtered = cachedContainers.filter(c =>
+        !searchTerm || c.name.toLowerCase().includes(searchTerm) || c.image.toLowerCase().includes(searchTerm)
+      );
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="empty-msg">No Docker containers on this device.</div>';
+        return;
+      }
+
+      const btn = (c, action, label, danger) =>
+        `<button class="sm-btn${danger ? ' btn-danger' : ''}${action === 'logs' ? ' ghost' : ''}" onclick="containerAction('${escapeAttr(c.id)}','${action}')">${label}</button>`;
+      listEl.innerHTML = filtered.map(c => `
+        <div class="item-card">
+          <div class="item-details">
+            <h4>${escapeHtml(c.name)}</h4>
+            <p>
+              <span class="badge-tag ${c.state === 'running' ? 'tag-running' : c.state === 'restarting' ? 'tag-pending' : 'tag-plain'}">${escapeHtml(sentence(c.state))}</span>
+              <code>${escapeHtml(c.image)}</code>
+              <span>${escapeHtml(c.status)}</span>
+            </p>
+          </div>
+          <div class="item-actions">
+            ${btn(c, 'logs', 'Logs')}
+            ${c.state !== 'running' ? btn(c, 'start', 'Start') : ''}
+            ${c.state === 'running' ? btn(c, 'restart', 'Restart') : ''}
+            ${c.state === 'running' ? btn(c, 'stop', 'Stop', true) : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function containerAction(id, action) {
+      try {
+        const data = await (await apiFetch('/api/infra/containers/action', { method: 'POST', body: JSON.stringify({ id, action }) })).json();
+        if (action === 'logs') openDetailModal(`Container logs: ${id}`, data.output);
+        else toast(data.output, 'ok');
+      } catch {}
+    }
+
+    async function loadPods() {
+      const listEl = document.getElementById('podList');
+      listEl.innerHTML = '<div class="empty-msg">Asking Kubernetes for pods…</div>';
+      try {
+        const data = await (await apiFetch('/api/infra/pods')).json();
+        cachedPods = data.pods || [];
+        document.getElementById('badge-pods').innerText = cachedPods.length;
+
+        const namespaces = [...new Set(cachedPods.map(p => p.namespace))].sort();
+        const nsSel = document.getElementById('podNamespaceFilter');
+        const prev = nsSel.value;
+        nsSel.innerHTML = '<option value="all">All namespaces</option>' +
+          namespaces.map(ns => `<option value="${escapeHtml(ns)}">${escapeHtml(ns)}</option>`).join('');
+        if (namespaces.includes(prev)) nsSel.value = prev;
+
+        if (data.error) {
+          listEl.innerHTML = `<div class="empty-msg">${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        renderPods();
+      } catch (e) {
+        listEl.innerHTML = `<div class="empty-msg">Could not load: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function renderPods(searchTerm = '') {
+      const listEl = document.getElementById('podList');
+      const ns = document.getElementById('podNamespaceFilter').value;
+      const filtered = cachedPods.filter(p => {
+        const matchNs = ns === 'all' || p.namespace === ns;
+        const matchSearch = !searchTerm || p.name.toLowerCase().includes(searchTerm) || p.namespace.toLowerCase().includes(searchTerm);
+        return matchNs && matchSearch;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="empty-msg">No Kubernetes pods found.</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(p => `
+        <div class="item-card">
+          <div class="item-details">
+            <h4>${escapeHtml(p.name)}</h4>
+            <p>
+              <span class="badge-tag ${p.phase === 'Running' ? 'tag-running' : p.phase === 'Pending' ? 'tag-pending' : p.phase === 'Failed' ? 'tag-error' : 'tag-plain'}">${escapeHtml(p.phase)}</span>
+              <code>${escapeHtml(p.namespace)}</code>
+              <span class="num">Ready ${escapeHtml(p.ready)}</span>
+              <span class="num">${Number(p.restarts)} restarts</span>
+              <span>Node <code>${escapeHtml(p.node)}</code></span>
+              <span class="num">Age ${escapeHtml(p.age)}</span>
+            </p>
+          </div>
+          <div class="item-actions">
+            <button class="sm-btn ghost" onclick="podAction('${escapeAttr(p.namespace)}','${escapeAttr(p.name)}','logs')">Logs</button>
+            <button class="sm-btn btn-danger" onclick="if(confirm('Restart pod ${escapeAttr(p.name)}? Its controller will recreate it.')) podAction('${escapeAttr(p.namespace)}','${escapeAttr(p.name)}','restart')">Restart</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function podAction(namespace, name, action) {
+      try {
+        const data = await (await apiFetch('/api/infra/pods/action', { method: 'POST', body: JSON.stringify({ namespace, name, action }) })).json();
+        if (action === 'logs') openDetailModal(`Pod logs: ${namespace}/${name}`, data.output);
+        else toast(data.output, 'ok');
+      } catch {}
+    }
+
+    /* ===========================
+       SEARCH, MODALS & INIT
+       =========================== */
+    function handleSearch() {
+      const term = document.getElementById('globalSearch').value.toLowerCase().trim();
+      if (['tasks', 'progress', 'complete'].includes(currentView)) {
+        renderTasks(term ? cachedTasks.filter(t => t.title.toLowerCase().includes(term) || (t.result && t.result.toLowerCase().includes(term))) : cachedTasks);
+      } else if (currentView === 'vms') {
+        renderVMs(term);
+      } else if (currentView === 'containers') {
+        renderContainers(term);
+      } else if (currentView === 'pods') {
+        renderPods(term);
+      }
+    }
+
+    function openDetailModal(title, content) {
+      document.getElementById('modalTitle').innerText = title;
+      document.getElementById('modalContent').innerText = content;
+      document.getElementById('detailModal').style.display = 'flex';
+    }
+    function closeModal() { document.getElementById('detailModal').style.display = 'none'; }
+
+    function openAuthModal() {
+      document.getElementById('authTokenInput').value = getToken();
+      document.getElementById('authModal').style.display = 'flex';
+    }
+    function closeAuthModal() { document.getElementById('authModal').style.display = 'none'; }
+
+    function saveAuthToken() {
+      const tok = document.getElementById('authTokenInput').value.trim();
+      if (tok) {
+        localStorage.setItem('mcptracker_token', tok);
+        localStorage.setItem('musetrack_token', tok);
+      } else {
+        localStorage.removeItem('mcptracker_token');
+        localStorage.removeItem('musetrack_token');
+      }
+      closeAuthModal();
+      initApp();
+    }
+
+    async function openLogsModal() {
+      try {
+        const logs = await (await apiFetch('/api/logs')).json();
+        const text = logs.map(l => `${l.timestamp}  ${String(l.level).padEnd(8)} ${l.message}`).join('\n') || 'No log entries yet';
+        openDetailModal('System log', text);
+      } catch (e) {
+        /* error already shown as a toast */
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function initApp() {
+      fetchTelemetry();
+      loadTasks();
+      loadReminders();
+      loadProjects();
+      loadSchedules();
+      loadDevices();
+      loadVMs();
+      loadContainers();
+      loadPods();
+      loadNLIPPeers();
+      loadNLIPSessions();
+      loadNLIPConsent();
+    }
+
+    document.addEventListener('keydown', e => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      if (e.key === '/' && !typing) { e.preventDefault(); document.getElementById('globalSearch').focus(); }
+      if (e.key === 'Escape') { closeModal(); closeAuthModal(); }
+    });
+
+    // No polling: the live stream pushes telemetry and changes. initApp() runs
+    // once the stream connects (and again after any reconnect).
+    fetchTelemetry();
+    startMcpStream();
+  </script>
+</body>
+</html>

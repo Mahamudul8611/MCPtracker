@@ -1,0 +1,247 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// AIConnector sends prompts to a configured model provider:
+//
+//	ollama  local Ollama (default, works offline on a LAN)
+//	openai  any OpenAI-compatible /chat/completions API (OpenAI, OpenRouter, Groq,
+//	        LM Studio, llama.cpp server, vLLM, ...)
+//	meta    Meta's model API — an OpenAI-compatible endpoint set by META_API_BASE
+//	offline built-in answers from local state, no model needed
+type AIConnector struct {
+	app    *App
+	client *http.Client
+}
+
+type DispatchRequest struct {
+	Prompt       string `json:"prompt"`
+	AIProvider   string `json:"aiProvider"`
+	TargetDevice string `json:"target_device"`
+	Model        string `json:"model"`
+}
+
+type DispatchResult struct {
+	Type       string `json:"type"`
+	Status     string `json:"status"`
+	Answer     string `json:"answer"`
+	Provider   string `json:"provider"`
+	Model      string `json:"model,omitempty"`
+	TaskID     int64  `json:"taskId"`
+	DurationMs int64  `json:"durationMs"`
+}
+
+func NewAIConnector(a *App) *AIConnector {
+	return &AIConnector{app: a, client: &http.Client{}}
+}
+
+func (c *AIConnector) liveContext() string {
+	t := c.app.platform.Telemetry()
+	tasks, _ := c.app.store.Query("SELECT id, title, status, priority FROM tasks WHERE status != 'complete' ORDER BY id DESC LIMIT 10")
+	devices, _ := c.app.store.Query("SELECT hostname, ip_address, status FROM devices")
+	b, _ := json.Marshal(map[string]any{
+		"node": t.NodeName, "os": t.OS, "arch": t.Arch, "cpuPercent": t.CPUPercent, "ram": t.SystemRAM,
+		"temperature": t.Temperature, "uptimeSeconds": t.UptimeSeconds, "openTasks": tasks, "fleet": devices,
+	})
+	return string(b)
+}
+
+func (c *AIConnector) systemPrompt() string {
+	return "You are MCPTRACKER AI, an assistant running on the device '" + c.app.cfg.NodeName +
+		"'. Answer concisely. Live host state (JSON): " + c.liveContext()
+}
+
+// offlineAnswer answers from local state. selfTask (the dispatch's own task) is excluded.
+func (c *AIConnector) offlineAnswer(prompt string, selfTask int64) string {
+	p := strings.ToLower(prompt)
+	if strings.Contains(p, "pending") || strings.Contains(p, "task") {
+		rows, _ := c.app.store.Query("SELECT id, title, status, priority FROM tasks WHERE status != 'complete' AND id != ? ORDER BY id DESC", selfTask)
+		if len(rows) == 0 {
+			return "No pending or in-progress tasks."
+		}
+		var b strings.Builder
+		b.WriteString("Open tasks:\n")
+		for _, r := range rows {
+			fmt.Fprintf(&b, "- #%v [%s] %v (%v)\n", r["id"], strings.ToUpper(fmt.Sprint(r["status"])), r["title"], r["priority"])
+		}
+		return strings.TrimSpace(b.String())
+	}
+	return c.app.platform.RunSafeIntent("status") + "\n\n(Offline mode — prompt logged: \"" + prompt + "\")"
+}
+
+// Dispatch runs one prompt end-to-end, tracks it as a task and reports each step live.
+func (c *AIConnector) Dispatch(ctx context.Context, req DispatchRequest) DispatchResult {
+	return c.dispatch(ctx, req, true)
+}
+
+// DispatchNoTask is used by schedules: live events only, no task row per run.
+func (c *AIConnector) DispatchNoTask(ctx context.Context, req DispatchRequest) DispatchResult {
+	return c.dispatch(ctx, req, false)
+}
+
+func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track bool) DispatchResult {
+	start := time.Now()
+	prompt := strings.TrimSpace(req.Prompt)
+	provider := strings.ToLower(firstNonEmpty(req.AIProvider, c.app.cfg.AIProvider))
+	target := firstNonEmpty(req.TargetDevice, "localhost")
+	label := strings.ToUpper(provider)
+
+	var taskID int64
+	var taskRef *int64
+	if track {
+		taskID, _ = c.app.store.Insert(
+			"INSERT INTO tasks (title, description, priority, target_device, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+			clip(prompt, 300), "Provider: "+provider, "high", target, "progress", "", nowISO(), nowISO())
+		taskRef = &taskID
+		c.app.hub.Changed("tasks")
+	}
+
+	report := func(msg string, pct float64, status string) {
+		_, _ = c.app.RecordEvent(EventInput{Model: label, ToolName: "dispatch", ActionMessage: msg,
+			Progress: &pct, Status: status, TargetDevice: target, TaskID: taskRef, LinkOnly: true})
+	}
+
+	res := DispatchResult{Provider: provider, TaskID: taskID, Status: "completed"}
+	if intent := DetectSafeIntent(prompt); intent != "" {
+		report("RUNNING SAFE INTENT: "+strings.ToUpper(intent), 40, "running")
+		res.Type, res.Answer = "intent", c.app.platform.RunSafeIntent(intent)
+		c.app.store.Log("INTENT", "Executed safe intent '"+intent+"'")
+	} else {
+		var err error
+		switch provider {
+		case "ollama":
+			res.Model = firstNonEmpty(req.Model, c.app.cfg.OllamaModel)
+			report(fmt.Sprintf("SENDING PROMPT TO OLLAMA (%s): %s", res.Model, clip(prompt, 120)), 20, "running")
+			res.Type = "ollama"
+			res.Answer, err = c.ollama(ctx, res.Model, prompt)
+			if err != nil {
+				res.Type = "offline-fallback"
+				res.Answer = fmt.Sprintf("(Ollama unreachable at %s: %v — answered from local state)\n\n%s",
+					c.app.cfg.OllamaURL, err, c.offlineAnswer(prompt, taskID))
+				err = nil
+			}
+		case "openai":
+			res.Model = firstNonEmpty(req.Model, c.app.cfg.OpenAIModel)
+			report(fmt.Sprintf("SENDING PROMPT TO %s (%s)", c.app.cfg.OpenAIBaseURL, res.Model), 20, "running")
+			res.Type = "openai-compatible"
+			res.Answer, err = c.openAICompatible(ctx, c.app.cfg.OpenAIBaseURL, c.app.cfg.OpenAIKey, res.Model, prompt)
+		case "meta":
+			res.Type = "meta-api"
+			res.Model = firstNonEmpty(req.Model, c.app.cfg.MetaModel)
+			if c.app.cfg.MetaAPIKey == "" || c.app.cfg.MetaAPIBase == "" || res.Model == "" {
+				err = errors.New("Meta provider is not configured: set MODEL_API_KEY, META_API_BASE and META_MODEL in .env (or pick Ollama / OpenAI-compatible / Offline)")
+			} else {
+				report(fmt.Sprintf("SENDING PROMPT TO META (%s)", res.Model), 20, "running")
+				res.Answer, err = c.openAICompatible(ctx, c.app.cfg.MetaAPIBase, c.app.cfg.MetaAPIKey, res.Model, prompt)
+			}
+		default:
+			res.Type, res.Answer = "offline", c.offlineAnswer(prompt, taskID)
+		}
+		if err != nil {
+			res.Status, res.Answer = "error", "Provider error: "+err.Error()
+		}
+	}
+
+	res.DurationMs = time.Since(start).Milliseconds()
+	taskStatus, evStatus, msg := "complete", "complete", fmt.Sprintf("COMPLETED in %.1fs: %s", float64(res.DurationMs)/1000, clip(prompt, 120))
+	if res.Status == "error" {
+		taskStatus, evStatus, msg = "pending", "error", "FAILED: "+clip(res.Answer, 200)
+	}
+	if track {
+		c.app.store.Exec("UPDATE tasks SET status = ?, result = ?, description = ?, updated_at = ? WHERE id = ?",
+			taskStatus, res.Answer, "Provider: "+res.Type, nowISO(), taskID)
+	}
+	report(msg, 100, evStatus)
+	if track {
+		c.app.hub.Changed("tasks")
+	}
+	return res
+}
+
+func (c *AIConnector) postJSON(ctx context.Context, url, key string, body any, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, c.app.cfg.AITimeout)
+	defer cancel()
+	b, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode >= 300 {
+		var e struct {
+			Error any `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		if m, ok := e.Error.(map[string]any); ok && m["message"] != nil {
+			return fmt.Errorf("HTTP %d: %v", resp.StatusCode, m["message"])
+		}
+		if s, ok := e.Error.(string); ok {
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, s)
+		}
+		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, clip(string(raw), 300))
+	}
+	return json.Unmarshal(raw, out)
+}
+
+func (c *AIConnector) ollama(ctx context.Context, model, prompt string) (string, error) {
+	var out struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	err := c.postJSON(ctx, c.app.cfg.OllamaURL+"/api/chat", "", map[string]any{
+		"model":  model,
+		"stream": false,
+		"messages": []map[string]string{
+			{"role": "system", "content": c.systemPrompt()},
+			{"role": "user", "content": prompt},
+		},
+	}, &out)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out.Message.Content), nil
+}
+
+func (c *AIConnector) openAICompatible(ctx context.Context, base, key, model, prompt string) (string, error) {
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	err := c.postJSON(ctx, strings.TrimRight(base, "/")+"/chat/completions", key, map[string]any{
+		"model": model,
+		"messages": []map[string]string{
+			{"role": "system", "content": c.systemPrompt()},
+			{"role": "user", "content": prompt},
+		},
+	}, &out)
+	if err != nil {
+		return "", err
+	}
+	if len(out.Choices) == 0 {
+		return "", errors.New("provider returned no choices")
+	}
+	return strings.TrimSpace(out.Choices[0].Message.Content), nil
+}
