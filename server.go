@@ -223,6 +223,9 @@ func (a *App) Routes() http.Handler {
 	h("DELETE /api/nlip/sessions", a.handleNLIPSessions)
 	h("GET /api/nlip/consent", a.handleNLIPConsent)
 	h("POST /api/nlip/consent", a.handleNLIPConsent)
+	h("GET /nlip/ws", handleNLIPWebSocket)
+	h("GET /api/nlip/audit", handleNLIPAuditList)
+	h("GET /api/nlip/audit/verify", handleNLIPAuditVerify)
 
 	h("POST /api/mcp/simulate", func(w http.ResponseWriter, r *http.Request) {
 		steps := []struct {
