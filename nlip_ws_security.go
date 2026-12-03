@@ -323,7 +323,6 @@ func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		// Handle ECMA-432 control discovery handshake directly over WebSocket
 		if env.Control || strings.EqualFold(env.Format, "control") {
 			replyContent := "MCPTRACKER v4.2 WebSocket Binding Ready (ECMA-432 / ISO/IEC 26639)"
 			sig := computeECMA434Signature("structured", "json", replyContent, corrToken)
@@ -347,7 +346,6 @@ func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		// Delegate standard NLIP messages through HTTP /nlip so SafeOSE Consent Gate applies identically
 		req, _ := http.NewRequest("POST", "http://127.0.0.1:3000/nlip", bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		if tok := strings.TrimSpace(os.Getenv("MCPTRACKER_TOKEN")); tok != "" {

@@ -44,7 +44,6 @@ async function testWebSocketBinding(): Promise<{ avgMs: string; echoed: number; 
         latencies.push(performance.now() - t0);
         if (msg.submessages?.[0]?.content === "ws-eval-tok-1" && msg.signature) echoed++;
         step = 1;
-        // Send a message with a forged ECMA-434 HMAC signature to verify cryptographic rejection
         ws.send(JSON.stringify({
           messagetype: "Request",
           format: "text",
@@ -68,7 +67,6 @@ async function testWebSocketBinding(): Promise<{ avgMs: string; echoed: number; 
 async function main() {
   console.log("=== MCPTRACKER v4.2 Multi-Binding & Security Profile Evaluation ===");
 
-  // 1. ECMA-431 / ISO 26638 HTTP Discovery Handshake Latency (20 iterations)
   const discLatencies: number[] = [];
   for (let i = 0; i < 20; i++) {
     const { res, ms } = await timeCall(() =>
@@ -81,7 +79,6 @@ async function main() {
     if (res.ok) discLatencies.push(ms);
   }
 
-  // 2. Multi-Turn Session + Geo Submessages + Token Echo (10 turns)
   const sessionId = `eval-sess-${Date.now()}`;
   const turnLatencies: number[] = [];
   let echoedCount = 0;
@@ -107,17 +104,14 @@ async function main() {
     }
   }
 
-  // 3. Schema Validation Rejection (Malformed ECMA-430 envelope -> HTTP 400)
   const badRes = await fetch(`${GO_BASE}/nlip`, {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify({ format: "invalid_fmt", content: "test" }),
   });
 
-  // 4. ECMA-432 / ISO 26639 WebSocket Binding + ECMA-434 Forged Signature Rejection
   const wsResult = await testWebSocketBinding();
 
-  // 5. ECMA-434 / ISO 26641 Tamper-Evident SHA-256 Audit Chain Verification
   const verifyRes = await fetch(`${GO_BASE}/api/nlip/audit/verify`, { headers: authHeaders });
   const verifyData = await verifyRes.json();
 

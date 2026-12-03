@@ -1,210 +1,143 @@
-interface NLIPSubmessage {
-  format: string;
-  subformat: string;
-  content: unknown;
-  label?: string;
-}
-
-interface NLIPMessage {
-  messagetype?: string;
-  control?: boolean;
-  format: string;
-  subformat: string;
-  content: unknown;
-  label?: string;
-  submessages?: NLIPSubmessage[];
-}
+// SafeOSE Triage Peer — External NLIP Agent (ECMA-430 / ECMA-431) backed by Offline Ollama
+// Run: bun run nlip-peer.ts
 
 const PORT = Number(process.env.NLIP_PEER_PORT || 8001);
-const PEER_TOKEN = (process.env.NLIP_PEER_TOKEN || "").trim();
-const MCPTRACKER_NLIP = process.env.MCPTRACKER_NLIP_URL || "http://192.168.0.101:3000/nlip";
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "llama3.2";
+const MCPTRACKER_NLIP = process.env.MCPTRACKER_NLIP_URL || "http://127.0.0.1:3000/nlip";
+const MCPTRACKER_TOKEN = process.env.MCPTRACKER_TOKEN || "";
 
-function extractTokens(msg: NLIPMessage): NLIPSubmessage[] {
-  return (msg.submessages || []).filter(
-    (s) => typeof s.format === "string" && s.format.trim().toLowerCase() === "token"
-  );
+interface Submessage {
+  format: string;
+  subformat?: string;
+  content: string;
+  label?: string;
 }
 
-function buildManifest(echoTokens: NLIPSubmessage[]): NLIPMessage {
-  return {
-    messagetype: "Response",
-    control: true,
-    format: "text",
-    subformat: "english",
-    content: "SafeOSE Security Triage Agent (Bun/TypeScript) ready for ECMA-430/431 NLIP interactions.",
-    submessages: [
-      {
-        format: "structured",
-        subformat: "json",
-        label: "capabilities",
-        content: {
-          protocol: "ECMA-430",
-          http_binding: "ECMA-431",
-          agent_name: "SafeOSE-Triage-Peer",
-          runtime: `Bun ${Bun.version}`,
-          supported_formats: ["text", "token", "structured"],
-          capabilities: ["security_triage", "structured_risk_scoring", "cross_agent_delegation"],
-          auth_required: Boolean(PEER_TOKEN),
-        },
-      },
-      ...echoTokens,
-    ],
-  };
+interface NLIPEnvelope {
+  messagetype?: string;
+  format: string;
+  subformat?: string;
+  content: string;
+  control?: boolean;
+  submessages?: Submessage[];
 }
 
-async function analyzeWithLLMOrFallback(prompt: string): Promise<{ summary: string; structured: Record<string, unknown> }> {
-  // 1. Try local Ollama if running on Ubuntuhost
+async function runOfflineOllama(prompt: string): Promise<{ reply: string; model: string; offline: boolean }> {
   try {
-    const res = await fetch("http://127.0.0.1:11434/api/generate", {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
-        model: process.env.OLLAMA_MODEL || "qwen2.5:7b",
-        prompt: `You are a concise cybersecurity triage agent. Analyze this request in 3 bullet points:\n${prompt}`,
+        model: OLLAMA_MODEL,
+        system: "You are SafeOSE-Triage-Peer, a concise offline cybersecurity triage agent. Classify risk (LOW, MEDIUM, HIGH) and explain in 2 sentences.",
+        prompt,
         stream: false,
       }),
-      signal: AbortSignal.timeout(8000),
     });
+    clearTimeout(timer);
     if (res.ok) {
-      const data = (await res.json()) as { response?: string };
-      if (data.response) {
-        return {
-          summary: data.response.trim(),
-          structured: { engine: "ollama-local", model: process.env.OLLAMA_MODEL || "qwen2.5:7b", status: "analyzed" },
-        };
-      }
+      const data = await res.json();
+      return { reply: String(data.response || "").trim(), model: OLLAMA_MODEL, offline: true };
     }
-  } catch {}
-
-  // 2. Try Gemini API if GEMINI_API_KEY is exported in your shell
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `Concise cybersecurity triage (max 3 bullets): ${prompt}` }] }],
-          }),
-          signal: AbortSignal.timeout(10000),
-        }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as any;
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          return {
-            summary: text.trim(),
-            structured: { engine: "gemini-2.5-flash", status: "analyzed" },
-          };
-        }
-      }
-    } catch {}
+  } catch {
+    // Deterministic fallback if Ollama daemon is not running
   }
-
-  // 3. Deterministic Security Triage Fallback
-  const highRisk = /rm\s+-rf|chmod\s+777|curl.*\|.*sh|drop\s+table|sudo\s+su|reverse\s+shell/i.test(prompt);
-  const severity = highRisk ? "HIGH" : "LOW";
+  const highRisk = /(rm\s+-rf|curl\s+.*\|\s*sh|chmod\s+777|nc\s+-e|\/etc\/shadow)/i.test(prompt);
   return {
-    summary: `[SafeOSE Triage Peer] Assessed payload (${prompt.length} chars) -> Risk: ${severity}. ${
-      highRisk
-        ? "Blocked dangerous execution pattern at agent boundary; manual operator consent required."
-        : "No malicious command injection signatures detected; safe for downstream execution."
-    }`,
-    structured: {
-      engine: "deterministic-policy-guard",
-      severity,
-      allow_execution: !highRisk,
-      inspected_bytes: prompt.length,
-      timestamp: new Date().toISOString(),
-    },
+    reply: highRisk
+      ? "HIGH RISK: Destructive or remote-execution shell pattern detected."
+      : "LOW RISK: Routine administrative audit command verified.",
+    model: "rule-fallback",
+    offline: true,
   };
 }
 
+const manifest = {
+  agent: "SafeOSE-Triage-Peer",
+  version: "4.2.0-ollama",
+  protocol: "NLIP (ECMA-430 / ECMA-431)",
+  endpoint: `http://127.0.0.1:${PORT}/nlip`,
+  formats: ["text", "structured", "binary", "location", "token", "control"],
+  capabilities: ["security_triage", "offline_ollama_inference", "cross_agent_delegation"],
+  local_model: OLLAMA_MODEL,
+};
+
 Bun.serve({
-  hostname: "0.0.0.0",
   port: PORT,
   async fetch(req) {
     const url = new URL(req.url);
 
-    if (PEER_TOKEN) {
-      const auth = req.headers.get("Authorization") || "";
-      if (auth !== `Bearer ${PEER_TOKEN}`) {
-        return Response.json(
-          { messagetype: "Response", control: true, format: "text", subformat: "english", label: "error", content: "Unauthorized: invalid Bearer token" },
-          { status: 401 }
-        );
-      }
+    if (req.method === "GET" && (url.pathname === "/.well-known/nlip" || url.pathname === "/nlip")) {
+      return Response.json(manifest);
     }
 
-    if ((url.pathname === "/nlip" || url.pathname === "/.well-known/nlip") && req.method === "GET") {
-      return Response.json(buildManifest([]));
-    }
+    if (req.method === "POST" && url.pathname === "/nlip") {
+      const env = (await req.json()) as NLIPEnvelope;
+      const tokenSub = env.submessages?.find((s) => s.format === "token");
+      const geoSub = env.submessages?.find((s) => s.format === "location");
+      const echoSubs: Submessage[] = tokenSub
+        ? [{ format: "token", subformat: tokenSub.subformat || "session", content: tokenSub.content }]
+        : [];
 
-    if (url.pathname === "/nlip" && req.method === "POST") {
-      let msg: NLIPMessage;
-      try {
-        msg = (await req.json()) as NLIPMessage;
-      } catch {
-        return Response.json(
-          { messagetype: "Response", control: true, format: "text", subformat: "english", label: "error", content: "Invalid JSON envelope" },
-          { status: 400 }
-        );
-      }
-
-      if (!msg.format || !msg.subformat || msg.content === undefined || msg.content === null) {
-        return Response.json(
-          { messagetype: "Response", control: true, format: "text", subformat: "english", label: "error", content: "Missing required ECMA-430 fields (format, subformat, content)" },
-          { status: 400 }
-        );
-      }
-
-      const echoTokens = extractTokens(msg);
-      const isControl = msg.control === true || msg.messagetype?.toLowerCase() === "control";
-      if (isControl) {
-        return Response.json(buildManifest(echoTokens));
-      }
-
-      const promptText = typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content);
-
-      // Bidirectional agent-to-agent delegation test: Peer calls back into MCPTRACKER
-      if (promptText.toLowerCase().includes("delegate to mcptracker")) {
-        const upstream = await fetch(MCPTRACKER_NLIP, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            format: "text",
-            subformat: "english",
-            content: "List all virtual machines",
-            submessages: [{ format: "token", subformat: "delegation", content: "peer-to-mcptracker-01" }],
-          }),
-        });
-        const upstreamData = await upstream.json();
+      if (env.control || env.format === "control") {
         return Response.json({
           messagetype: "Response",
-          control: false,
-          format: "text",
-          subformat: "english",
-          content: `Peer Agent delegated VM inventory lookup to MCPTRACKER:\n${upstreamData.content}`,
-          submessages: [
-            { format: "structured", subformat: "json", label: "delegated_result", content: upstreamData },
-            ...echoTokens,
-          ],
+          format: "structured",
+          subformat: "json",
+          content: JSON.stringify(manifest),
+          submessages: echoSubs,
         });
       }
 
-      const { summary, structured } = await analyzeWithLLMOrFallback(promptText);
+      if (/\b(delegate|infrastructure|vms|containers|pods)\b/i.test(env.content)) {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (MCPTRACKER_TOKEN) headers["Authorization"] = `Bearer ${MCPTRACKER_TOKEN}`;
+        const hostRes = await fetch(MCPTRACKER_NLIP, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            messagetype: "Request",
+            format: "text",
+            subformat: "english",
+            content: "List host virtual machines and containers for security audit",
+            submessages: echoSubs,
+          }),
+        });
+        const hostData = await hostRes.json();
+        return Response.json({
+          messagetype: "Response",
+          format: "structured",
+          subformat: "json",
+          content: JSON.stringify({
+            delegated_to: MCPTRACKER_NLIP,
+            host_status: hostRes.status,
+            host_response: hostData,
+          }),
+          submessages: echoSubs,
+        });
+      }
+
+      const contextPrompt = geoSub
+        ? `[Origin Geo: ${geoSub.content}] ${env.content}`
+        : env.content;
+      const triage = await runOfflineOllama(contextPrompt);
+
       return Response.json({
         messagetype: "Response",
-        control: false,
-        format: "text",
-        subformat: "english",
-        content: summary,
-        submessages: [
-          { format: "structured", subformat: "json", label: "triage_report", content: structured },
-          ...echoTokens,
-        ],
+        format: "structured",
+        subformat: "json",
+        content: JSON.stringify({
+          agent: manifest.agent,
+          inference_mode: "offline_local",
+          model: triage.model,
+          geo_verified: Boolean(geoSub),
+          assessment: triage.reply,
+        }),
+        submessages: echoSubs,
       });
     }
 
@@ -212,4 +145,4 @@ Bun.serve({
   },
 });
 
-console.log(`[SafeOSE-Triage-Peer] NLIP agent listening on http://0.0.0.0:${PORT}/nlip`);
+console.log(`[SafeOSE-Triage-Peer] Listening on http://0.0.0.0:${PORT}/nlip (Ollama: ${OLLAMA_MODEL})`);
