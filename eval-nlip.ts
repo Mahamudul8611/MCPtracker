@@ -19,7 +19,7 @@ async function timeCall(fn: () => Promise<Response>) {
 
 async function testWebSocketBinding(): Promise<{ avgMs: string; echoed: number; tamperedBlocked: boolean }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(WS_URL);
+    const ws = new WebSocket(WS_URL, { headers: authHeaders });
     const latencies: number[] = [];
     let echoed = 0;
     let step = 0;
