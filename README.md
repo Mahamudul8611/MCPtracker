@@ -8,6 +8,7 @@
 [![Track](https://img.shields.io/badge/NDSS%20SafeOSE%20'27-Track%2001-d2a24c)](#overview)
 
 ---
+<img width="1816" height="965" alt="Screenshot From 2026-12-03 21-50-14" src="https://github.com/user-attachments/assets/a7cf80b8-47c1-4150-98db-61f20a5bda54" />
 
 ## Overview
 
