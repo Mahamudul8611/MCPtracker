@@ -1,5 +1,16 @@
 # MCPTRACKER
 
+**Turn your computer or home server into a remote, AI-powered command center—even while you're away.**
+
+**MCPTRACKER** lets your local AI models (such as Ollama, Qwen, or Llama) and connected agents run entire tasks, system operations, and multi-step projects on your own AI-hosted computer, server, or edge device while you are away. Instead of babysitting a terminal, you get a single live dashboard to assign work, watch every step happen in real time, and approve sensitive actions before they run.
+
+### What You Can Do With MCPTRACKER
+
+- **Run Tasks & Projects Remotely:** Kick off scripts, diagnostics, file operations, and multi-step workflows on your home PC, Linux host, or Raspberry Pi from any browser.
+- **Watch Your AI Work Live:** Track real-time progress bars, active tool calls, and system health (CPU, RAM, temperature) across your machines, virtual machines, Docker containers, and Kubernetes pods.
+- **Keep Your Models Local & Private:** Connect offline Ollama models directly to your hardware so your prompts, code, and files never have to leave your network.
+- **Bridge Multiple AI Agents Safely:** Let different AI tools and remote agents collaborate across devices while a built-in **Consent Gate** pauses sensitive host actions for your explicit approval.
+
 **A Universal NLIP Browser, Multi-Agent Control Plane, and Tool-Boundary Consent Gate**
 
 [![Protocol](https://img.shields.io/badge/NLIP-ECMA--430%20%2F%20ECMA--431-62a8d8)](#ecma-430--ecma-431-compliance)
