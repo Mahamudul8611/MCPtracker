@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -227,6 +229,11 @@ func Ping(host string) (bool, int64) {
 		c, err := net.DialTimeout("tcp", net.JoinHostPort(h, port), 700*time.Millisecond)
 		if err == nil {
 			c.Close()
+			return true, time.Since(t0).Milliseconds()
+		}
+		// A refused connection is an answer from the host: it is up, just not
+		// listening on that port.
+		if errors.Is(err, syscall.ECONNREFUSED) {
 			return true, time.Since(t0).Milliseconds()
 		}
 	}

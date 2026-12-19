@@ -1,8 +1,26 @@
 package main
 
+// NLIP over WebSocket (ECMA-432 binding) and the project's message signing.
+//
+// G4  the upgrade passes the same token and origin checks as every other
+//     protected route (the middleware runs before this handler).
+// G5  there is no fixed fallback key any more: with no NLIP_SIGNING_KEY and
+//     no MCPTRACKER_TOKEN, HMAC signing is switched off and signed frames are
+//     refused instead of being "verified" with a key anyone can read.
+// G6  v2 signatures cover a nonce and a timestamp; replays and stale frames
+//     are refused. Agents that register an Ed25519 public key sign with it,
+//     which, unlike a shared HMAC key, identifies the sender. The server signs
+//     its replies with its own Ed25519 key (published in the capabilities).
+// G7  frames are processed in-process with the caller's own identity; nothing
+//     is re-sent to :3000 with the server's token.
+//
+// Note: ECMA-434 does not define message signatures. The scheme below is
+// MCPTRACKER's own and is labelled as such.
+
 import (
 	"bufio"
-	"bytes"
+	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -14,143 +32,211 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
 )
 
-// AuditEntry implements a tamper-evident SHA-256 hash chain for ECMA-434 / ISO/IEC 26641 accountability.
-type AuditEntry struct {
-	Index             int    `json:"index"`
-	Timestamp         string `json:"timestamp"`
-	Binding           string `json:"binding"`
-	CorrelationToken  string `json:"correlation_token"`
-	Format            string `json:"format"`
-	SignatureVerified bool   `json:"signature_verified"`
-	Decision          string `json:"decision"`
-	PayloadSHA256     string `json:"payload_sha256"`
-	PrevHash          string `json:"prev_hash"`
-	EntryHash         string `json:"entry_hash"`
-}
+const (
+	sigUnsigned  = "unsigned"
+	sigHMACv2    = "hmac-sha256-v2"
+	sigEd25519v2 = "ed25519-v2"
+	sigHMACv1    = "hmac-sha256-v1-legacy"
 
-var (
-	auditMu         sync.RWMutex
-	auditChain      []AuditEntry
-	auditAnchorHash = "0000000000000000000000000000000000000000000000000000000000000000"
-	auditNextIndex  = 1
+	signatureScheme = "MCPTRACKER-NLIP-SIG-v2: HMAC-SHA256 or Ed25519 over the JSON array " +
+		`["mcptracker-nlip-sig-v2",format,subformat,content,correlation_token,nonce,timestamp] (project-defined; not part of ECMA-434)`
+
+	sigMaxSkew   = 5 * time.Minute
+	wsBinding    = "ECMA-432/ISO-26639-WebSocket"
+	wsIdleWindow = 10 * time.Minute
 )
 
-func ecma434SigningKey() []byte {
-	tok := strings.TrimSpace(os.Getenv("MCPTRACKER_TOKEN"))
-	if tok != "" {
-		return []byte(tok)
-	}
-	return []byte("mcptracker-ecma434-iso26641-default-profile-key")
+func canonicalSigV2(format, subformat, content, token, nonce, ts string) []byte {
+	b, _ := json.Marshal([]string{"mcptracker-nlip-sig-v2", format, subformat, content, token, nonce, ts})
+	return b
 }
 
-func computeECMA434Signature(format, subformat, content, token string) string {
-	mac := hmac.New(sha256.New, ecma434SigningKey())
-	mac.Write([]byte(format + "|" + subformat + "|" + content + "|" + token))
-	return hex.EncodeToString(mac.Sum(nil))
+// hmacKey returns the HMAC key, or nil when signing is off (G5).
+func (a *App) hmacKey() []byte {
+	if a.cfg.NLIPSigningKey != "" {
+		return []byte(a.cfg.NLIPSigningKey)
+	}
+	if a.cfg.Token != "" {
+		return []byte(a.cfg.Token)
+	}
+	return nil
 }
 
-func verifyECMA434Signature(format, subformat, content, token, providedSig string) bool {
-	if providedSig == "" {
-		return true
-	}
-	expected := computeECMA434Signature(format, subformat, content, token)
-	return hmac.Equal([]byte(strings.ToLower(strings.TrimSpace(providedSig))), []byte(expected))
+func hmacHex(key, msg []byte) string {
+	m := hmac.New(sha256.New, key)
+	m.Write(msg)
+	return hex.EncodeToString(m.Sum(nil))
 }
 
-func computeEntryHash(e AuditEntry) string {
-	raw := fmt.Sprintf("%d|%s|%s|%s|%s|%t|%s|%s|%s",
-		e.Index, e.Timestamp, e.Binding, e.CorrelationToken,
-		e.Format, e.SignatureVerified, e.Decision, e.PayloadSHA256, e.PrevHash)
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+// legacySigV1 is the v4.2 format, kept only for NLIP_ALLOW_LEGACY_SIGNATURES=1.
+func legacySigV1(key []byte, format, subformat, content, token string) string {
+	return hmacHex(key, []byte(format+"|"+subformat+"|"+content+"|"+token))
 }
 
-func appendNLIPAudit(binding, token, format string, sigOK bool, decision string, payload []byte) AuditEntry {
-	auditMu.Lock()
-	defer auditMu.Unlock()
+// ---------- replay protection ----------
 
-	prev := auditAnchorHash
-	if len(auditChain) > 0 {
-		prev = auditChain[len(auditChain)-1].EntryHash
-	}
-	pSum := sha256.Sum256(payload)
-	entry := AuditEntry{
-		Index:             auditNextIndex,
-		Timestamp:         time.Now().UTC().Format(time.RFC3339Nano),
-		Binding:           binding,
-		CorrelationToken:  token,
-		Format:            format,
-		SignatureVerified: sigOK,
-		Decision:          decision,
-		PayloadSHA256:     hex.EncodeToString(pSum[:]),
-		PrevHash:          prev,
-	}
-	entry.EntryHash = computeEntryHash(entry)
-	auditNextIndex++
-
-	if len(auditChain) >= 1000 {
-		auditAnchorHash = auditChain[0].EntryHash
-		auditChain = append(auditChain[1:], entry)
-	} else {
-		auditChain = append(auditChain, entry)
-	}
-	return entry
+type replayCache struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
 }
 
-func verifyNLIPAuditChain() (bool, int, string) {
-	auditMu.RLock()
-	defer auditMu.RUnlock()
+func newReplayCache() *replayCache { return &replayCache{seen: map[string]time.Time{}} }
 
-	prev := auditAnchorHash
-	for _, e := range auditChain {
-		if e.PrevHash != prev {
-			return false, e.Index, e.EntryHash
+// firstUse records key and reports whether it was new.
+func (c *replayCache) firstUse(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	if len(c.seen) > 50000 {
+		for k, t := range c.seen {
+			if now.Sub(t) > 2*sigMaxSkew {
+				delete(c.seen, k)
+			}
 		}
-		if computeEntryHash(e) != e.EntryHash {
-			return false, e.Index, e.EntryHash
-		}
-		prev = e.EntryHash
 	}
-	return true, len(auditChain), prev
+	if t, ok := c.seen[key]; ok && now.Sub(t) <= 2*sigMaxSkew {
+		return false
+	}
+	c.seen[key] = now
+	return true
 }
 
-// GET /api/nlip/audit
-func handleNLIPAuditList(w http.ResponseWriter, r *http.Request) {
-	valid, count, head := verifyNLIPAuditChain()
-	auditMu.RLock()
-	entries := make([]AuditEntry, len(auditChain))
-	copy(entries, auditChain)
-	auditMu.RUnlock()
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"standard":    "ECMA-434 / ISO/IEC 26641",
-		"chain_valid": valid,
-		"count":       count,
-		"head_hash":   head,
-		"entries":     entries,
-	})
+type wsEnvelope struct {
+	MessageType  string           `json:"messagetype"`
+	Format       string           `json:"format"`
+	Subformat    string           `json:"subformat"`
+	Content      json.RawMessage  `json:"content"`
+	Label        string           `json:"label"`
+	Control      bool             `json:"control"`
+	Signature    string           `json:"signature"`
+	SignatureAlg string           `json:"signature_alg"`
+	Nonce        string           `json:"nonce"`
+	Timestamp    string           `json:"timestamp"`
+	Submessages  []NLIPSubmessage `json:"submessages"`
 }
 
-// GET /api/nlip/audit/verify
-func handleNLIPAuditVerify(w http.ResponseWriter, r *http.Request) {
-	valid, count, head := verifyNLIPAuditChain()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"standard":         "ECMA-434 / ISO/IEC 26641",
-		"valid":            valid,
-		"verified_entries": count,
-		"head_hash":        head,
-	})
+// contentString is the text that a signature covers: a JSON string's value,
+// or the compact JSON of any other content.
+func contentString(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var v any
+	if json.Unmarshal(raw, &v) == nil {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	return string(raw)
 }
 
-// RFC 6455 WebSocket helpers for ECMA-432 / ISO/IEC 26639 WebSocket Binding
+func valueString(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// verifyInboundSignature returns the signature status, or an error code that
+// the frame must be refused with.
+func (a *App) verifyInboundSignature(env wsEnvelope, caller *Caller, corrToken string) (string, string) {
+	content := contentString(env.Content)
+	if strings.TrimSpace(env.Signature) == "" {
+		if caller.PubKey != nil || a.cfg.NLIPRequireSignature {
+			return "", "signature_required"
+		}
+		return sigUnsigned, ""
+	}
+	sig := strings.TrimSpace(env.Signature)
+	alg := strings.ToLower(strings.TrimSpace(env.SignatureAlg))
+	if caller.PubKey != nil && alg != "ed25519" {
+		return "", "ed25519_signature_required" // this agent registered a key: shared-key HMAC is not enough
+	}
+
+	if env.Nonce == "" && env.Timestamp == "" && alg == "" {
+		// v1 frames carry nothing that stops a replay (G6).
+		key := a.hmacKey()
+		if !a.cfg.NLIPAllowLegacySig {
+			return "", "signature_replay_protection_required"
+		}
+		if key == nil {
+			return "", "signing_disabled"
+		}
+		if !hmac.Equal([]byte(strings.ToLower(sig)), []byte(legacySigV1(key, env.Format, env.Subformat, content, corrToken))) {
+			return "", "signature_invalid"
+		}
+		return sigHMACv1, ""
+	}
+
+	if len(env.Nonce) < 8 || len(env.Nonce) > 128 {
+		return "", "nonce_required"
+	}
+	ts, err := time.Parse(time.RFC3339Nano, env.Timestamp)
+	if err != nil {
+		return "", "timestamp_required"
+	}
+	if d := time.Since(ts); d > sigMaxSkew || d < -sigMaxSkew {
+		return "", "timestamp_out_of_window"
+	}
+	msg := canonicalSigV2(env.Format, env.Subformat, content, corrToken, env.Nonce, env.Timestamp)
+	status := ""
+	switch alg {
+	case "ed25519":
+		if caller.PubKey == nil {
+			return "", "no_public_key_registered"
+		}
+		raw, err := base64.StdEncoding.DecodeString(sig)
+		if err != nil || !ed25519.Verify(caller.PubKey, msg, raw) {
+			return "", "signature_invalid"
+		}
+		status = sigEd25519v2
+	case "", "hmac-sha256":
+		key := a.hmacKey()
+		if key == nil {
+			return "", "signing_disabled"
+		}
+		if !hmac.Equal([]byte(strings.ToLower(sig)), []byte(hmacHex(key, msg))) {
+			return "", "signature_invalid"
+		}
+		status = sigHMACv2
+	default:
+		return "", "unsupported_signature_alg"
+	}
+	// Only a valid signature consumes its nonce, so forged frames cannot burn
+	// nonces that belong to a real agent.
+	if !a.replay.firstUse(caller.ID + "|" + env.Nonce) {
+		return "", "replayed_message"
+	}
+	return status, ""
+}
+
+// signReply adds the server's signature fields to an outgoing message.
+func (a *App) signReply(out map[string]any, format, subformat, content, token string) {
+	nonce, _ := randomHex(12)
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	msg := canonicalSigV2(format, subformat, content, token, nonce, ts)
+	out["nonce"] = nonce
+	out["timestamp"] = ts
+	out["security_profile"] = "MCPTRACKER-NLIP-SIG-v2 (project-defined)"
+	if key := a.hmacKey(); key != nil {
+		out["signature"] = hmacHex(key, msg)
+		out["signature_alg"] = "hmac-sha256"
+	}
+	if a.identity != nil {
+		out["server_signature"] = a.identity.Sign(msg)
+		out["server_signature_alg"] = "ed25519"
+		out["server_public_key"] = a.identity.PublicKeyB64()
+	}
+}
+
+// ---------- RFC 6455 helpers ----------
+
 func computeWSAcceptKey(clientKey string) string {
 	h := sha1.New()
 	h.Write([]byte(strings.TrimSpace(clientKey) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
@@ -232,9 +318,32 @@ func writeWSFrame(conn net.Conn, w *bufio.Writer, opcode byte, payload []byte) e
 	return w.Flush()
 }
 
-// GET /nlip/ws — ECMA-432 / ISO/IEC 26639 WebSocket Binding
-func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
-	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+func wsError(code, msg string, extra map[string]any) []byte {
+	m := map[string]any{"error": code, "message": msg}
+	for k, v := range extra {
+		m[k] = v
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+var wsErrorText = map[string]string{
+	"signature_required":                   "this connection must sign every frame",
+	"ed25519_signature_required":           "this agent registered an Ed25519 key: sign frames with signature_alg \"ed25519\"",
+	"signature_replay_protection_required": "v1 signatures can be replayed: add nonce and timestamp (MCPTRACKER-NLIP-SIG-v2)",
+	"signing_disabled":                     "HMAC signing is off on this server (no NLIP_SIGNING_KEY or MCPTRACKER_TOKEN); send unsigned frames or register an Ed25519 key",
+	"signature_invalid":                    "signature does not match",
+	"nonce_required":                       "nonce must be 8-128 characters",
+	"timestamp_required":                   "timestamp must be RFC 3339",
+	"timestamp_out_of_window":              "timestamp is more than 5 minutes away from the server clock",
+	"no_public_key_registered":             "no Ed25519 public key is registered for this agent",
+	"unsupported_signature_alg":            "signature_alg must be hmac-sha256 or ed25519",
+	"replayed_message":                     "this nonce was already used",
+}
+
+// GET /nlip/ws — ECMA-432 WebSocket binding.
+func (a *App) handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
+	if !isWebSocketUpgrade(r) {
 		http.Error(w, "Upgrade: websocket required (ECMA-432 / ISO/IEC 26639)", http.StatusUpgradeRequired)
 		return
 	}
@@ -243,6 +352,7 @@ func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Missing Sec-WebSocket-Key", http.StatusBadRequest)
 		return
 	}
+	caller := callerFrom(r.Context()) // set by the middleware after the token and origin checks (G4, G14)
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		http.Error(w, "WebSocket hijacking unsupported", http.StatusInternalServerError)
@@ -253,6 +363,8 @@ func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	resp := "HTTP/1.1 101 Switching Protocols\r\n" +
 		"Upgrade: websocket\r\n" +
@@ -264,120 +376,90 @@ func handleNLIPWebSocket(w http.ResponseWriter, r *http.Request) {
 	if err := bufrw.Flush(); err != nil {
 		return
 	}
-
-	httpClient := &http.Client{Timeout: 50 * time.Second}
+	remote, ua := r.RemoteAddr, r.Header.Get("User-Agent")
 
 	for {
+		_ = conn.SetReadDeadline(time.Now().Add(wsIdleWindow))
 		opcode, payload, err := readWSFrame(bufrw.Reader)
 		if err != nil {
 			return
 		}
-		if opcode == 0x8 {
+		switch opcode {
+		case 0x8:
 			_ = writeWSFrame(conn, bufrw.Writer, 0x8, nil)
 			return
-		}
-		if opcode == 0x9 {
+		case 0x9:
 			_ = writeWSFrame(conn, bufrw.Writer, 0xA, payload)
 			continue
+		case 0x1, 0x2:
+		default:
+			continue
 		}
-		if opcode != 0x1 && opcode != 0x2 {
+		if !a.limiter.allow(caller.ID + "|ws") {
+			_ = writeWSFrame(conn, bufrw.Writer, 0x1, wsError("rate_limited", "rate limit exceeded (RATE_LIMIT_PER_MINUTE)", nil))
 			continue
 		}
 
-		var env struct {
-			MessageType string `json:"messagetype"`
-			Format      string `json:"format"`
-			Subformat   string `json:"subformat"`
-			Content     string `json:"content"`
-			Control     bool   `json:"control"`
-			Signature   string `json:"signature"`
-			Submessages []struct {
-				Format    string `json:"format"`
-				Subformat string `json:"subformat"`
-				Content   string `json:"content"`
-			} `json:"submessages"`
-		}
-
+		var env wsEnvelope
 		if err := json.Unmarshal(payload, &env); err != nil {
-			appendNLIPAudit("ECMA-432/ISO-26639-WebSocket", "", "invalid", false, "schema_rejected", payload)
-			errOut, _ := json.Marshal(map[string]any{"error": "invalid_ecma430_json"})
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, errOut)
+			a.audit.Append(wsBinding, caller.ID, "", "invalid", sigUnsigned, "schema_rejected", payload)
+			_ = writeWSFrame(conn, bufrw.Writer, 0x1, wsError("invalid_ecma430_json", err.Error(), nil))
 			continue
 		}
-
 		corrToken := ""
 		for _, sm := range env.Submessages {
-			if sm.Format == "token" {
-				corrToken = sm.Content
+			if strings.EqualFold(sm.Format, "token") {
+				corrToken = valueString(sm.Content)
 				break
 			}
 		}
 
-		if !verifyECMA434Signature(env.Format, env.Subformat, env.Content, corrToken, env.Signature) {
-			entry := appendNLIPAudit("ECMA-432/ISO-26639-WebSocket", corrToken, env.Format, false, "ecma434_signature_rejected", payload)
-			errOut, _ := json.Marshal(map[string]any{
-				"error":      "ecma434_signature_invalid",
-				"audit_hash": entry.EntryHash,
-			})
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, errOut)
+		sigStatus, code := a.verifyInboundSignature(env, caller, corrToken)
+		if code != "" {
+			entry := a.audit.Append(wsBinding, caller.ID, corrToken, env.Format, "rejected:"+code, "signature_rejected", payload)
+			_ = writeWSFrame(conn, bufrw.Writer, 0x1, wsError(code, wsErrorText[code], map[string]any{"audit_hash": entry.EntryHash}))
 			continue
 		}
 
 		if env.Control || strings.EqualFold(env.Format, "control") {
-			replyContent := "MCPTRACKER v4.2 WebSocket Binding Ready (ECMA-432 / ISO/IEC 26639)"
-			sig := computeECMA434Signature("structured", "json", replyContent, corrToken)
-			entry := appendNLIPAudit("ECMA-432/ISO-26639-WebSocket", corrToken, "control", true, "ws_handshake_ok", payload)
-			sub := []map[string]string{}
+			replyContent := "MCPTRACKER v" + AppVersion + " WebSocket Binding Ready (ECMA-432 / ISO/IEC 26639)"
+			entry := a.audit.Append(wsBinding, caller.ID, corrToken, "control", sigStatus, "ws_handshake_ok", payload)
+			sub := []map[string]any{}
 			if corrToken != "" {
-				sub = append(sub, map[string]string{"format": "token", "subformat": "session", "content": corrToken})
+				sub = append(sub, map[string]any{"format": "token", "subformat": "session", "content": corrToken})
 			}
-			out, _ := json.Marshal(map[string]any{
+			out := map[string]any{
 				"messagetype":      "Response",
 				"format":           "structured",
 				"subformat":        "json",
 				"content":          replyContent,
-				"bindings":         []string{"ECMA-431/ISO-26638-HTTP", "ECMA-432/ISO-26639-WebSocket"},
-				"security_profile": "ECMA-434/ISO-26641-HMAC-SHA256",
-				"signature":        sig,
+				"bindings":         []string{"ECMA-431/ISO-26638-HTTP", wsBinding},
+				"signature_scheme": signatureScheme,
+				"caller":           caller.Name,
 				"audit_hash":       entry.EntryHash,
 				"submessages":      sub,
-			})
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, out)
+			}
+			a.signReply(out, "structured", "json", replyContent, corrToken)
+			b, _ := json.Marshal(out)
+			_ = writeWSFrame(conn, bufrw.Writer, 0x1, b)
 			continue
 		}
 
-		req, _ := http.NewRequest("POST", "http://127.0.0.1:3000/nlip", bytes.NewReader(payload))
-		req.Header.Set("Content-Type", "application/json")
-		if tok := strings.TrimSpace(os.Getenv("MCPTRACKER_TOKEN")); tok != "" {
-			req.Header.Set("Authorization", "Bearer "+tok)
-		}
-		httpResp, err := httpClient.Do(req)
-		if err != nil {
-			errOut, _ := json.Marshal(map[string]any{"error": err.Error()})
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, errOut)
-			continue
-		}
-		respBytes, _ := io.ReadAll(httpResp.Body)
-		httpResp.Body.Close()
+		var content any
+		_ = json.Unmarshal(env.Content, &content)
+		msg := NLIPMessage{MessageType: env.MessageType, Format: env.Format, Subformat: env.Subformat,
+			Content: content, Label: env.Label, Submessages: env.Submessages}
+		res := a.serveNLIP(ctx, nlipRequestInfo{caller: caller, remote: remote, userAgent: ua, binding: wsBinding, sigStatus: sigStatus, raw: payload}, msg)
 
-		decision := "allowed"
-		if httpResp.StatusCode == http.StatusForbidden {
-			decision = "consent_denied"
-		} else if httpResp.StatusCode >= 400 {
-			decision = "rejected"
-		}
-		entry := appendNLIPAudit("ECMA-432/ISO-26639-WebSocket", corrToken, env.Format, true, decision, payload)
-
-		var respMap map[string]any
-		if json.Unmarshal(respBytes, &respMap) == nil {
-			respMap["binding"] = "ECMA-432/ISO-26639-WebSocket"
-			respMap["security_profile"] = "ECMA-434/ISO-26641-HMAC-SHA256"
-			respMap["signature"] = computeECMA434Signature("text", "english", fmt.Sprintf("%v", respMap["content"]), corrToken)
-			respMap["audit_hash"] = entry.EntryHash
-			signedBytes, _ := json.Marshal(respMap)
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, signedBytes)
-		} else {
-			_ = writeWSFrame(conn, bufrw.Writer, 0x1, respBytes)
-		}
+		var out map[string]any
+		rb, _ := json.Marshal(res.reply)
+		_ = json.Unmarshal(rb, &out)
+		out["binding"] = wsBinding
+		out["http_status"] = res.status
+		out["signature_scheme"] = signatureScheme
+		out["audit_hash"] = res.auditHash
+		a.signReply(out, res.reply.Format, res.reply.Subformat, valueString(res.reply.Content), corrToken)
+		b, _ := json.Marshal(out)
+		_ = writeWSFrame(conn, bufrw.Writer, 0x1, b)
 	}
 }

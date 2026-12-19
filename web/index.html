@@ -329,6 +329,8 @@
     .consent-title { display: flex; align-items: center; gap: 8px; color: var(--warn); font-weight: 500; }
     .consent-meta { margin-top: 4px; font-size: 12px; color: var(--text-2); }
     .consent-summary { margin-top: 6px; overflow-wrap: anywhere; }
+    .consent-command { margin: 6px 0 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; border-radius: 6px; background: rgba(127,127,127,.12); }
     .consent-countdown { font-variant-numeric: tabular-nums; }
 
     /* NLIP agents */
@@ -425,7 +427,7 @@
 
   <div class="window-container">
     <header class="window-header">
-      <div class="brand-title">MCPTRACKER <span id="brandVersion" class="brand-pill">v4.2</span></div>
+      <div class="brand-title">MCPTRACKER <span id="brandVersion" class="brand-pill" title="Connecting to the server">…</span></div>
       <label class="search-box-top">
         <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
         <input type="text" id="globalSearch" placeholder="Search tasks, VMs, containers and pods" oninput="handleSearch()" aria-label="Search" autocomplete="off" />
@@ -507,6 +509,8 @@
                   <option value="ollama">Ollama (local)</option>
                   <option value="meta">Meta model API</option>
                   <option value="openai">OpenAI-compatible</option>
+                  <option value="claude">Claude Code (runs tasks here)</option>
+                  <option value="claude-api">Claude API (runs tasks here)</option>
                   <option value="offline">Offline (device state)</option>
                 </select>
                 <select id="museTargetDeviceSelect" class="custom-select fit" aria-label="Target device">
@@ -636,7 +640,7 @@
             </label>
           </div>
           <p class="section-sub">Agents talk to each other here using NLIP (ECMA-430). Other agents can message this device at
-            <code id="nlipInboundUrl">/nlip</code>; it only reads state and asks for the token if one is set.</p>
+            <code id="nlipInboundUrl">/nlip</code>. Each agent needs its own token (see Agent access below); requests that read host data or reach your AI wait for your approval.</p>
 
           <div class="muse-box">
             <div class="action-row nlip-row">
@@ -676,6 +680,31 @@
               <button class="custom-btn" id="nlipSendBtn" onclick="sendNLIPMessage()">Send</button>
             </div>
           </div>
+
+          <div class="muse-box">
+            <div class="muse-box-header">
+              <h2>Agent access</h2>
+              <span class="muted-line">One token per agent, so each can be limited or revoked on its own.</span>
+            </div>
+            <div class="action-row nlip-row">
+              <input type="text" id="agentTokName" class="custom-input w-220" placeholder="Agent name" aria-label="Agent name" onkeydown="if(event.key==='Enter') createAgentToken()" />
+              <label class="muted-line"><input type="checkbox" id="agentScopeNlip" checked /> NLIP</label>
+              <label class="muted-line"><input type="checkbox" id="agentScopeMcp" /> MCP</label>
+              <select id="agentAiPolicy" class="custom-select fit" aria-label="AI chat policy">
+                <option value="">AI chat: as set above</option>
+                <option value="consent">AI chat: ask me</option>
+                <option value="deny">AI chat: never</option>
+              </select>
+              <select id="agentHostPolicy" class="custom-select fit" aria-label="Host data policy">
+                <option value="">Host data: as set above</option>
+                <option value="consent">Host data: ask me</option>
+                <option value="deny">Host data: never</option>
+              </select>
+              <button class="sm-btn" onclick="createAgentToken()">Create token</button>
+            </div>
+            <div id="agentTokenOnce" class="muted-line" hidden></div>
+            <div id="agentTokenList" class="card-list"></div>
+          </div>
         </section>
       </main>
     </div>
@@ -694,7 +723,7 @@
   <div id="authModal" class="modal-overlay" onclick="if(event.target===this) closeAuthModal()" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="modal-card narrow">
       <h3 id="authTitle">Access token</h3>
-      <label class="field-label" for="authTokenInput">The value of MCPTRACKER_TOKEN in the server's .env file</label>
+      <label class="field-label" for="authTokenInput">The value of MCPTRACKER_TOKEN in the server's .env file, or of mcptracker.token next to its database if the server generated one</label>
       <input type="password" id="authTokenInput" class="custom-input full" placeholder="Leave empty if the server has no token" onkeydown="if(event.key==='Enter') saveAuthToken()" />
       <p class="field-hint">Saved in this browser only</p>
       <div class="modal-actions">
@@ -776,7 +805,7 @@
       if (viewName === 'vms') loadVMs();
       if (viewName === 'containers') loadContainers();
       if (viewName === 'pods') loadPods();
-      if (viewName === 'nlip') { loadNLIPPeers(); loadNLIPSessions(); }
+      if (viewName === 'nlip') { loadNLIPPeers(); loadNLIPSessions(); loadAgentTokens(); }
     }
 
     function toggleFullScreen() {
@@ -795,6 +824,7 @@
       schedules: () => loadSchedules(), devices: () => loadDevices(),
       vms: () => loadVMs(), containers: () => loadContainers(), pods: () => loadPods(),
       nlip_peers: () => loadNLIPPeers(), nlip_sessions: () => loadNLIPSessions(), nlip_consent: () => loadNLIPConsent(),
+      agent_tokens: () => loadAgentTokens(),
     };
     const pendingChanges = new Set();
     let changeTimer = null;
@@ -804,12 +834,22 @@
       changeTimer = setTimeout(() => { pendingChanges.forEach(t => changeHandlers[t] && changeHandlers[t]()); pendingChanges.clear(); }, 150);
     }
 
+    function setBrandVersion(v) {
+      if (!v) return;
+      const el = document.getElementById('brandVersion');
+      el.textContent = 'v' + String(v).split('.').slice(0, 2).join('.');
+      el.title = 'MCPTRACKER ' + v;
+    }
+    // /api/health is public, so the real version shows even before a token is entered.
+    fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+      .then(h => h && setBrandVersion(h.version)).catch(() => {});
+
     function handleStreamFrame(event, payload) {
       if (event === 'init') {
         liveEvents = payload.recent || [];
         renderLiveFeed();
         if (payload.telemetry) renderTelemetry(payload.telemetry);
-        if (payload.version) document.getElementById('brandVersion').textContent = 'v' + payload.version.split('.').slice(0, 2).join('.');
+        if (payload.version) setBrandVersion(payload.version);
         if (payload.node) document.getElementById('sidebarNodeName').textContent = payload.node;
       } else if (event === 'telemetry') {
         renderTelemetry(payload);
@@ -1026,7 +1066,9 @@ to call report_live_activity before each step.
       btn.disabled = true;
       btn.textContent = 'Running…';
       box.style.display = 'block';
-      box.textContent = `Sending to ${provider} on ${targetDevice === 'localhost' ? 'this device' : targetDevice}…`;
+      box.textContent = provider.startsWith('claude')
+        ? `Claude is working on this device. Each command or file change it wants to make appears at the top of the page for you to approve or deny. Progress shows in the live feed…`
+        : `Sending to ${provider} on ${targetDevice === 'localhost' ? 'this device' : targetDevice}…`;
 
       // The server reports every dispatch step to the live feed and tracks it as a task.
       try {
@@ -1304,10 +1346,62 @@ to call report_live_activity before each step.
       } catch {} finally { btn.disabled = false; btn.textContent = 'Send'; }
     }
 
+    // ----- per-agent tokens -----
+    async function loadAgentTokens() {
+      let list = [];
+      try { list = await (await apiFetch('/api/agent-tokens', { quiet: true })).json(); } catch { return; }
+      const policyText = p => Object.entries(p || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+      document.getElementById('agentTokenList').innerHTML = list.length ? list.map(a => `
+        <div class="item-card ${a.revoked ? 'dim' : ''}">
+          <div class="item-details">
+            <h4>${escapeHtml(a.name)} <span class="badge-tag ${a.revoked ? 'tag-error' : 'tag-running'}">${a.revoked ? 'Revoked' : 'Active'}</span></h4>
+            <p><code>${escapeHtml(a.token_prefix || '')}…</code><span>Scopes: ${escapeHtml((a.scopes || []).join(', '))}</span>
+              ${policyText(a.policy) ? `<span>Policy: ${escapeHtml(policyText(a.policy))}</span>` : ''}
+              ${a.public_key ? '<span>Signs with Ed25519</span>' : ''}
+              <span>${a.last_used_at ? 'Last used ' + escapeHtml(fmtDateTime(a.last_used_at)) : 'Never used'}</span></p>
+          </div>
+          <div class="item-actions">
+            ${a.revoked ? '' : `<button class="sm-btn btn-danger" onclick="revokeAgentToken(${Number(a.id)}, this)">Revoke</button>`}
+          </div>
+        </div>`).join('') : '<div class="empty-msg">No agent tokens yet. Agents can still use the operator token, but a token per agent lets you tell them apart and revoke one at a time.</div>';
+    }
+
+    async function createAgentToken() {
+      const name = document.getElementById('agentTokName').value.trim();
+      if (!name) { toast('Give the agent a name', 'error'); return; }
+      const scopes = [];
+      if (document.getElementById('agentScopeNlip').checked) scopes.push('nlip');
+      if (document.getElementById('agentScopeMcp').checked) scopes.push('mcp');
+      const policy = {};
+      const ai = document.getElementById('agentAiPolicy').value;
+      const host = document.getElementById('agentHostPolicy').value;
+      if (ai) policy.ai = ai;
+      if (host) ['telemetry', 'containers', 'pods', 'vms'].forEach(k => policy[k] = host);
+      try {
+        const data = await (await apiFetch('/api/agent-tokens', { method: 'POST', body: JSON.stringify({ name, scopes, policy }) })).json();
+        const box = document.getElementById('agentTokenOnce');
+        box.hidden = false;
+        box.innerHTML = `Token for <b>${escapeHtml(data.name)}</b> (shown once, copy it now): <code>${escapeHtml(data.token)}</code>
+          <button class="sm-btn ghost" onclick="navigator.clipboard.writeText('${escapeHtml(data.token)}').then(() => toast('Copied', 'ok'))">Copy</button>`;
+        document.getElementById('agentTokName').value = '';
+        loadAgentTokens();
+      } catch {}
+    }
+
+    async function revokeAgentToken(id, btn) {
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/agent-tokens/${id}`, { method: 'DELETE' });
+        toast('Token revoked', 'ok');
+      } catch {}
+      loadAgentTokens();
+    }
+
     // ----- consent requests from other agents (shown on every view) -----
     const consentActions = {
       containers: 'list your Docker containers', pods: 'list your Kubernetes pods', vms: 'list your virtual machines',
-      telemetry: 'read this device\'s status', ai: 'ask your AI',
+      telemetry: 'read this device\'s status', ai: 'send a message to your AI model',
+      command: 'run this on your device',
     };
 
     async function loadNLIPConsent() {
@@ -1330,11 +1424,23 @@ to call report_live_activity before each step.
         return;
       }
       dock.hidden = false;
-      dock.innerHTML = nlipPending.map(c => `
+      dock.innerHTML = nlipPending.map(c => c.action === 'command' ? `
+        <div class="consent-card">
+          <div>
+            <div class="consent-title">${icon('alert')}${escapeHtml(c.agent_name || 'Claude')} wants to ${escapeHtml(consentActions.command)}</div>
+            <div class="consent-meta">Started from AI dispatch · ${escapeHtml(c.subformat || 'command')}${c.session_id ? ' · session ' + escapeHtml(c.session_id) : ''}</div>
+            <pre class="consent-command">${escapeHtml(c.summary)}</pre>
+            <div class="muted-line">This runs with your user's rights on this device. Check it before you approve. Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
+          </div>
+          <div class="item-actions">
+            <button class="sm-btn primary" data-consent="${escapeHtml(c.id)}" data-approved="1">Approve</button>
+            <button class="sm-btn" data-consent="${escapeHtml(c.id)}" data-approved="0">Deny</button>
+          </div>
+        </div>` : `
         <div class="consent-card">
           <div>
             <div class="consent-title">${icon('alert')}An agent wants to ${escapeHtml(consentActions[c.action] || c.action)}</div>
-            <div class="consent-meta">From ${escapeHtml(c.caller_addr)} · ${escapeHtml(c.caller_agent)} · session ${escapeHtml(c.session_id)}</div>
+            <div class="consent-meta">From ${escapeHtml(c.agent_name || 'unknown agent')} · ${escapeHtml(c.caller_addr)} · ${escapeHtml(c.caller_agent)} · session ${escapeHtml(c.session_id)}</div>
             <div class="consent-summary">“${escapeHtml(c.summary)}”</div>
             <div class="muted-line">Read-only on this device. Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
           </div>
@@ -1374,7 +1480,13 @@ to call report_live_activity before each step.
       if (!nlipPending.some(x => x.id === c.id)) nlipPending.push(c);
       renderConsentDock();
       const what = consentActions[c.action] || c.action;
-      toast(`An agent at ${c.caller_addr} wants to ${what}. Approve or deny it at the top of the page`, 'info', 9000);
+      if (c.action === 'command') {
+        const first = String(c.summary || '').split('\n')[0];
+        toast(`${c.agent_name || 'Claude'} wants to run: ${first}. Approve or deny it at the top of the page`, 'info', 9000);
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('MCPTRACKER: approve a command', { body: first }); } catch {}
+        return;
+      }
+      toast(`${c.agent_name || 'An agent'} (${c.caller_addr}) wants to ${what}. Approve or deny it at the top of the page`, 'info', 9000);
       try { if (window.Notification && Notification.permission === 'granted') new Notification('MCPTRACKER: approval needed', { body: `${c.caller_addr} wants to ${what}` }); } catch {}
     }
 

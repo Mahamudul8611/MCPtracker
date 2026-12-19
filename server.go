@@ -1,16 +1,12 @@
 package main
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log"
-	"mime"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +14,9 @@ import (
 
 //go:embed web/index.html
 var webFS embed.FS
+
+//go:embed ETHICS.md SECURITY.md
+var docsFS embed.FS
 
 var (
 	validTaskStatus   = map[string]bool{"pending": true, "progress": true, "complete": true}
@@ -60,83 +59,6 @@ func pathID(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// ---------- middleware ----------
-
-func (a *App) authorized(r *http.Request) bool {
-	if a.cfg.Token == "" {
-		return true
-	}
-	got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	if got == "" {
-		got = r.URL.Query().Get("token") // for EventSource / quick curl tests
-	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(a.cfg.Token)) == 1
-}
-
-// sameOrigin blocks cross-site requests from other web pages (CSRF): a random
-// website you visit must not be able to stop your containers. Non-browser
-// clients (curl, MCP clients, scripts) send no Origin header and are allowed.
-func (a *App) originAllowed(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	allowed := env("CORS_ORIGINS", "")
-	if allowed == "*" {
-		return true
-	}
-	for _, o := range strings.Split(allowed, ",") {
-		if strings.TrimSpace(o) == origin {
-			return true
-		}
-	}
-	u, err := url.Parse(origin)
-	return err == nil && u.Host == r.Host
-}
-
-func (a *App) middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if rec := recover(); rec != nil {
-				log.Printf("[mcptracker] panic on %s %s: %v", r.Method, r.URL.Path, rec)
-				writeErr(w, http.StatusInternalServerError, "internal error")
-			}
-		}()
-
-		if origin := r.Header.Get("Origin"); origin != "" && a.originAllowed(r) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id")
-		}
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-
-		isAPI := strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp"
-		if isAPI && r.Method != http.MethodGet && !a.originAllowed(r) {
-			writeErr(w, http.StatusForbidden, "cross-origin request blocked (set CORS_ORIGINS to allow it)")
-			return
-		}
-		if isAPI && r.URL.Path != "/api/health" && !a.authorized(r) {
-			writeErr(w, http.StatusUnauthorized, "Unauthorized")
-			return
-		}
-		if isAPI && (r.Method == http.MethodPost || r.Method == http.MethodPatch) && r.ContentLength != 0 {
-			if ct := r.Header.Get("Content-Type"); ct != "" {
-				if mt, _, _ := mime.ParseMediaType(ct); mt != "application/json" {
-					writeErr(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
-					return
-				}
-			}
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		next.ServeHTTP(w, r)
-	})
-}
-
 // ---------- routes ----------
 
 func (a *App) Routes() http.Handler {
@@ -144,8 +66,13 @@ func (a *App) Routes() http.Handler {
 	h := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
 
 	h("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"status": "ok", "app": AppName, "version": AppVersion,
-			"node": a.cfg.NodeName, "authRequired": a.cfg.Token != ""})
+		resp := map[string]any{"status": "ok", "app": AppName, "version": AppVersion,
+			"node": a.cfg.NodeName, "authRequired": a.cfg.Token != "", "tls": a.cfg.TLSEnabled,
+			"server_public_key_ed25519": a.identity.PublicKeyB64()}
+		if a.cfg.TLSEnabled {
+			resp["tls_cert_sha256"] = a.cfg.TLSFingerprint
+		}
+		writeJSON(w, 200, resp)
 	})
 	h("GET /api/system/status", func(w http.ResponseWriter, r *http.Request) {
 		t := a.platform.Telemetry()
@@ -223,9 +150,23 @@ func (a *App) Routes() http.Handler {
 	h("DELETE /api/nlip/sessions", a.handleNLIPSessions)
 	h("GET /api/nlip/consent", a.handleNLIPConsent)
 	h("POST /api/nlip/consent", a.handleNLIPConsent)
-	h("GET /nlip/ws", handleNLIPWebSocket)
-	h("GET /api/nlip/audit", handleNLIPAuditList)
-	h("GET /api/nlip/audit/verify", handleNLIPAuditVerify)
+	h("GET /nlip/ws", a.handleNLIPWebSocket)
+	h("GET /api/nlip/audit", a.handleNLIPAuditList)
+	h("GET /api/nlip/audit/verify", a.handleNLIPAuditVerify)
+
+	// --- ECMA-434 7.1.3 ethics statement and 7.2.7 security disclosure ---
+	serveDoc := func(name string) http.HandlerFunc {
+		body, _ := docsFS.ReadFile(name)
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+			w.Write(body)
+		}
+	}
+	h("GET /.well-known/nlip-ethics", serveDoc("ETHICS.md"))
+	h("GET /.well-known/nlip-security", serveDoc("SECURITY.md"))
+
+	// --- per-agent tokens (G11) ---
+	a.agentTokenRoutes(h)
 
 	h("POST /api/mcp/simulate", func(w http.ResponseWriter, r *http.Request) {
 		steps := []struct {
@@ -599,6 +540,7 @@ func (a *App) Routes() http.Handler {
 		writeJSON(w, 200, a.ai.Dispatch(r.Context(), req))
 	}
 	h("POST /api/muse/dispatch", dispatch)
+	h("POST /api/claude/approval", a.handleClaudeApproval)
 	h("POST /api/ai/dispatch", dispatch)
 
 	// --- logs ---
@@ -622,7 +564,9 @@ func (a *App) Routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Write(page)
 	})
-	h("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "no such endpoint: "+r.Method+" "+r.URL.Path) })
+	h("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, 404, "no such endpoint: "+r.Method+" "+r.URL.Path)
+	})
 	h("/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/", http.StatusFound) })
 
 	return a.middleware(mux)

@@ -80,6 +80,36 @@ CREATE TABLE IF NOT EXISTS mcp_events (
   metadata TEXT DEFAULT '{}',
   created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS agent_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_prefix TEXT,
+  scopes TEXT DEFAULT 'nlip',
+  policy TEXT DEFAULT '{}',
+  public_key TEXT DEFAULT '',
+  created_at TEXT,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS nlip_audit (
+  idx INTEGER PRIMARY KEY,
+  timestamp TEXT NOT NULL,
+  binding TEXT,
+  caller TEXT,
+  correlation_token TEXT,
+  format TEXT,
+  signature_status TEXT,
+  decision TEXT,
+  payload_sha256 TEXT,
+  prev_hash TEXT NOT NULL,
+  entry_hash TEXT NOT NULL,
+  server_signature TEXT
+);
+CREATE TABLE IF NOT EXISTS server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_mcp_events_id ON mcp_events(id DESC);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(is_done, due_at);

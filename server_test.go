@@ -275,8 +275,9 @@ func TestAuthAndCSRF(t *testing.T) {
 	if r := call(t, ts, "GET", "/api/tasks", "", "Authorization", "Bearer s3cret"); r.code != 200 {
 		t.Errorf("right token should be 200, got %d", r.code)
 	}
-	if r := call(t, ts, "GET", "/api/tasks?token=s3cret", ""); r.code != 200 {
-		t.Errorf("query token should be 200, got %d", r.code)
+	// G2: tokens in the URL are refused unless MCPTRACKER_ALLOW_QUERY_TOKEN=1.
+	if r := call(t, ts, "GET", "/api/tasks?token=s3cret", ""); r.code != 401 {
+		t.Errorf("query token should be refused (401), got %d", r.code)
 	}
 	if r := call(t, ts, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"ping"}`); r.code != 401 {
 		t.Errorf("/mcp must require the token, got %d", r.code)

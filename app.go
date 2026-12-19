@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -18,11 +19,44 @@ type App struct {
 	hub      *Hub
 	platform *Platform
 	ai       *AIConnector
+	identity *ServerIdentity    // Ed25519 key: signs replies and audit entries
+	audit    *AuditLog          // G8: lasting, signed audit chain
+	agents   *agentRegistry     // G11: per-agent tokens
+	limiter  *rateLimiter       // ECMA-434 7.2.5 throttling
+	replay   *replayCache       // G6: nonces already used
+	claude   *claudeRunRegistry // v4.4: one-time secrets of running Claude Code tasks
 }
 
 func NewApp(cfg Config, store *Store) *App {
 	a := &App{cfg: cfg, store: store, hub: NewHub(), platform: NewPlatform(cfg.NodeName)}
 	a.ai = NewAIConnector(a)
+	id, err := loadOrCreateIdentity(store)
+	if err != nil {
+		log.Printf("[mcptracker] WARNING: server identity key unavailable (%v); using a temporary key for this run", err)
+		id = temporaryIdentity()
+	}
+	a.identity = id
+	a.audit = newAuditLog(store, id)
+	a.agents = &agentRegistry{store: store, lastSeen: map[int64]time.Time{}}
+	a.limiter = newRateLimiter(cfg.RateLimitPerMinute)
+	a.replay = newReplayCache()
+	a.claude = newClaudeRunRegistry()
+
+	mode := cfg.NLIPConsentMode
+	if !validConsentModes[mode] {
+		if mode != "" {
+			log.Printf("[mcptracker] WARNING: NLIP_CONSENT_MODE=%q is not valid; using approve_host_actions", mode)
+		}
+		mode = "approve_host_actions"
+	}
+	nlipConsentMu.Lock()
+	nlipConsentMode = mode
+	nlipConsentMu.Unlock()
+	nlipPeersMu.Lock()
+	if len(nlipPeers) > 0 && nlipPeers[0].ID == "self" {
+		nlipPeers[0].URL = a.selfNLIPURL() // v4.2 had http://127.0.0.1:3000 written in (G7)
+	}
+	nlipPeersMu.Unlock()
 	return a
 }
 
@@ -79,11 +113,11 @@ type McpEvent struct {
 // because LLMs send numbers as strings, omit fields, etc.
 type EventInput struct {
 	SessionID, Model, ToolName, ActionMessage, Status, TargetDevice string
-	Progress                                                         *float64
-	TaskID                                                           *int64
-	Metadata                                                         map[string]any
-	SyncTask                                                         bool
-	LinkOnly                                                         bool // attach task_id without overwriting the task
+	Progress                                                        *float64
+	TaskID                                                          *int64
+	Metadata                                                        map[string]any
+	SyncTask                                                        bool
+	LinkOnly                                                        bool // attach task_id without overwriting the task
 }
 
 func str(m map[string]any, k string) string {
