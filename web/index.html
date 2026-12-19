@@ -506,17 +506,9 @@
               <h2>AI dispatch</h2>
               <div class="header-tools">
                 <select id="museProviderSelect" class="custom-select fit" aria-label="AI provider">
-                  <optgroup label="Runs tasks here (asks you before each command)">
-                    <option value="local">Local model (runs tasks here)</option>
-                    <option value="claude">Claude Code (runs tasks here)</option>
-                    <option value="claude-api">Claude API (runs tasks here)</option>
-                  </optgroup>
-                  <optgroup label="Answers only (never runs commands)">
-                    <option value="ollama">Ollama chat (answers only)</option>
-                    <option value="meta">Meta model API (answers only)</option>
-                    <option value="openai">OpenAI-compatible (answers only)</option>
-                    <option value="offline">Offline (device state)</option>
-                  </optgroup>
+                  <option value="local">Local model</option>
+                  <option value="claude">Claude Code</option>
+                  <option value="claude-api">Claude API</option>
                 </select>
                 <select id="museTargetDeviceSelect" class="custom-select fit" aria-label="Target device">
                   <option value="localhost">This device</option>
@@ -524,7 +516,7 @@
               </div>
             </div>
             <div class="action-row flush">
-              <input type="text" id="musePrompt" class="custom-input" placeholder="Prompt, or a built-in command such as disk space or memory usage" onkeydown="if(event.key==='Enter') dispatchAI()" aria-label="Prompt" />
+              <input type="text" id="musePrompt" class="custom-input" placeholder="Describe a task to run on this device" onkeydown="if(event.key==='Enter') dispatchAI()" aria-label="Prompt" />
               <button class="custom-btn" id="museBtn" onclick="dispatchAI()">Dispatch</button>
             </div>
             <div id="museResponse" class="muse-answer-panel"></div>

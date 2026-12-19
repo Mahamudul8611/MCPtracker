@@ -96,14 +96,16 @@ func (c *AIConnector) localAgent(ctx context.Context, model, prompt string, repo
 		numCtx = 16384
 	}
 	report(fmt.Sprintf("SENDING TASK TO LOCAL MODEL (%s): %s", model, clip(prompt, 120)), 20, "running")
-	for turn := 0; turn < maxTurns; turn++ {
+	askedForAnswer := false
+	for turn := 0; turn < maxTurns+1; turn++ {
 		var out ollamaChatResponse
+		think := cfg.LocalThink && !askedForAnswer
 		body := map[string]any{
 			"model":      model,
 			"stream":     false,
 			"messages":   messages,
 			"tools":      tools,
-			"think":      cfg.LocalThink,
+			"think":      think,
 			"keep_alive": "30m",
 			"options":    map[string]any{"num_ctx": numCtx, "temperature": 0.2},
 		}
@@ -127,6 +129,14 @@ func (c *AIConnector) localAgent(ctx context.Context, model, prompt string, repo
 			report("LOCAL MODEL: "+clip(text, 300), 50, "running")
 		}
 		if len(calls) == 0 {
+			if text == "" && !askedForAnswer {
+				// Thinking models sometimes stop after the last command with an
+				// empty reply. Ask once, without thinking, for the summary.
+				askedForAnswer = true
+				messages = append(messages, ollamaMessage{Role: "assistant", Content: ""},
+					ollamaMessage{Role: "user", Content: "Give your final answer now, in plain text: briefly say what you did and the result. Do not call any tools."})
+				continue
+			}
 			if text == "" {
 				text = "(the model returned no answer)"
 			}

@@ -266,14 +266,14 @@ The same bridge works for Gemini CLI and any other stdio-only MCP client. The da
 
 AI dispatch lets Claude run a task on the machine MCPTRACKER is running on. In the dashboard's **AI dispatch** box, pick a provider, choose **This device** as the target, type a task and press **Dispatch**.
 
-**Claude Code (runs tasks here)**: uses your own Claude Code sign-in, so a Pro or Max plan works with no API key.
+**Claude Code**: uses your own Claude Code sign-in, so a Pro or Max plan works with no API key.
 
 1. Install Claude Code from https://code.claude.com.
 2. Run `claude` once in a terminal **as the same user that runs MCPTRACKER** and sign in.
 3. Check that `claude --version` works in that same terminal. If it says "not found", see [Troubleshooting](#claude-is-not-recognized-on-windows), or set `CLAUDE_CLI_PATH` in `.env` to the full path.
 4. Optional: set `CLAUDE_WORKDIR` to the folder Claude should work in (default: your home folder).
 
-**Claude API (runs tasks here)**: uses the Anthropic API instead. Run `ant auth login`, or set `ANTHROPIC_API_KEY` in `.env`. The default model is `claude-opus-5-5`.
+**Claude API**: uses the Anthropic API instead. Run `ant auth login`, or set `ANTHROPIC_API_KEY` in `.env`. The default model is `claude-opus-5-5`.
 
 **Approval cards.** Each shell command, file write or edit, and web fetch Claude wants to make appears as a card at the top of the dashboard, showing exactly what will run. Press **Approve** to let it run or **Deny** to block it. No answer within `CLAUDE_APPROVAL_TIMEOUT_SECONDS` (default 120) counts as Deny, and so does any error. Read-only steps (reading and searching files in the work folder) run without a card. Approvals apply even if your Claude settings have "allow" rules and even with `NLIP_CONSENT_MODE=auto_approve`. Only you can start these tasks: prompts from other agents are refused.
 
@@ -281,9 +281,9 @@ Progress shows in the live feed, and every decision is kept in the signed audit 
 
 ### 7. Use a local open model in AI dispatch (no cloud, same approval cards)
 
-> **Full guide:** [docs/LOCAL-MODEL.md](docs/LOCAL-MODEL.md) covers choosing a model for your hardware, tuning, writing good tasks, troubleshooting, and how **Local model** differs from **Ollama chat (answers only)**.
+> **Full guide:** [docs/LOCAL-MODEL.md](docs/LOCAL-MODEL.md) covers choosing a model for your hardware, tuning, writing good tasks, troubleshooting, and the answer-only providers that are no longer in the menu.
 
-**Local model (runs tasks here)** does tasks the same way as Claude API: an open model runs on your own computer through [Ollama](https://ollama.com), gets a `run_command` tool, and every command it wants to run waits for your **Approve** card. Nothing leaves the device, and there is no API key or plan.
+**Local model** does tasks the same way as Claude API: an open model runs on your own computer through [Ollama](https://ollama.com), gets a `run_command` tool, and every command it wants to run waits for your **Approve** card. Nothing leaves the device, and there is no API key or plan.
 
 The default model is **`qwen3.5:9b`** (tool calling and thinking, 6.6 GB download). It is the strongest tool-calling model that runs well on a laptop with 16 GB RAM and a 6 GB NVIDIA GPU (for example an RTX 4050 Laptop): most of it runs on the GPU and the rest on the CPU. For more speed, use `qwen3.5:4b`, which fits the GPU completely.
 
@@ -309,7 +309,7 @@ then `sudo systemctl restart ollama`.
 
 Windows: install Ollama from https://ollama.com/download, then run the same `ollama pull` in PowerShell.
 
-In the dashboard, pick **Local model (runs tasks here)** and **This device**, then dispatch a task. Don't confuse it with **Ollama chat (answers only)**: that one only writes a reply and never runs commands. Settings (all optional): `LOCAL_MODEL` (default `qwen3.5:9b`), `LOCAL_URL` (default `OLLAMA_URL`), `LOCAL_NUM_CTX` (default `16384` tokens), `LOCAL_THINK` (default on; set `false` for faster, less careful answers or for models without thinking). It shares `CLAUDE_WORKDIR`, `CLAUDE_TIMEOUT_MINUTES`, `CLAUDE_APPROVAL_TIMEOUT_SECONDS`, `CLAUDE_COMMAND_TIMEOUT_SECONDS` and `CLAUDE_MAX_TURNS` with the Claude providers. Like Claude, it only takes tasks from you on the dashboard, never from other agents, and only for this device.
+In the dashboard, pick **Local model** and **This device**, then dispatch a task. Settings (all optional): `LOCAL_MODEL` (default `qwen3.5:9b`), `LOCAL_URL` (default `OLLAMA_URL`), `LOCAL_NUM_CTX` (default `16384` tokens), `LOCAL_THINK` (default on; set `false` for faster, less careful answers or for models without thinking). It shares `CLAUDE_WORKDIR`, `CLAUDE_TIMEOUT_MINUTES`, `CLAUDE_APPROVAL_TIMEOUT_SECONDS`, `CLAUDE_COMMAND_TIMEOUT_SECONDS` and `CLAUDE_MAX_TURNS` with the Claude providers. Like Claude, it only takes tasks from you on the dashboard, never from other agents, and only for this device.
 
 A 9B model is good at clear, step-by-step device tasks (check this, find that, restart a service, tidy a folder). For long, open-ended work it is weaker than Claude, so keep tasks concrete.
 
@@ -375,7 +375,7 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 | `CLAUDE_APPROVAL_TIMEOUT_SECONDS` | `120` | How long a command waits for your approval before it is denied |
 | `CLAUDE_COMMAND_TIMEOUT_SECONDS` | `120` | Longest single command (Claude API provider) |
 | `CLAUDE_MAX_TURNS` | `20` | Model turns per task (Claude API and local model) |
-| `LOCAL_MODEL` | `qwen3.5:9b` | Ollama model for **Local model (runs tasks here)**; must support tools |
+| `LOCAL_MODEL` | `qwen3.5:9b` | Ollama model for **Local model**; must support tools |
 | `LOCAL_URL` | *(`OLLAMA_URL`)* | Ollama server for the local model |
 | `LOCAL_NUM_CTX` | `16384` | Context window in tokens for the local model |
 | `LOCAL_THINK` | `true` | Let the local model reason before each step |
