@@ -1,0 +1,21 @@
+# MCPTracker 4.5.0: local open model in AI dispatch
+
+Adds **Local model (runs tasks here)** (`local`) to the AI dispatch box: an open model served by Ollama on this device carries out tasks the way the Claude API provider does, with every command behind your approval. No cloud, no API key. v4.3 security fixes and v4.4 Claude providers are unchanged.
+
+| Change | Where |
+|---|---|
+| New provider `local` (alias `local-agent`): Ollama `/api/chat` with a `run_command` tool and an agent loop run by MCPTracker. Each command becomes an approval card; deny, timeout or any error means it does not run. | `local_agent.go`, `ai.go` |
+| Default model `qwen3.5:9b` (tools + thinking, Q4_K_M), picked for 16 GB RAM + 6 GB NVIDIA GPU laptops. `qwen3.5:4b` for a model that fits the GPU completely. | `local_agent.go` |
+| Model kept loaded for 30 min between steps (`keep_alive`), `temperature` 0.2, thinking text not sent back each turn to save context. | `local_agent.go` |
+| Tolerates small-model quirks: tool calls written as JSON text (also in ``` or `<tool_call>` blocks) and arguments sent as a JSON string. | `local_agent.go` |
+| Clear errors for Ollama not running, model not pulled, model without tools or thinking, and timeouts. No `AI_TIMEOUT_MS` cut-off per step (a laptop GPU can need minutes); `CLAUDE_TIMEOUT_MINUTES` still bounds the task. | `local_agent.go` |
+| Same rules as Claude: operator only (NLIP prompts refused, G10), this device only, safe intents don't take over the task, decisions in the signed audit log. | `ai.go` |
+| New settings `LOCAL_MODEL`, `LOCAL_URL`, `LOCAL_NUM_CTX`, `LOCAL_THINK`. Setup guide (README section 7) and troubleshooting entry. | `main.go`, `.env.example`, `README.md` |
+
+## Tests (local_agent_test.go)
+
+* End to end against a fake Ollama, for both native tool calls and tool calls written as text: approved command runs and its output goes back as a `tool` message; thinking is not echoed back; denied command does not run and the model gets an error result.
+* Untrusted prompts and remote targets refused; a stopped Ollama gives install/pull steps.
+* Text tool-call parser: plain, fenced, `parameters` key, string arguments; ordinary text is not taken as a call.
+
+Not tested against a real Ollama here (the build sandbox can't download models).

@@ -25,7 +25,7 @@ import (
 
 const (
 	AppName    = "mcptracker"
-	AppVersion = "4.4.0"
+	AppVersion = "4.5.0"
 )
 
 // Config holds every runtime setting. All values come from the environment
@@ -80,6 +80,12 @@ type Config struct {
 	ClaudeApprovalTimeout time.Duration // CLAUDE_APPROVAL_TIMEOUT_SECONDS: how long a command waits for you
 	ClaudeCommandTimeout  time.Duration // CLAUDE_COMMAND_TIMEOUT_SECONDS: longest single command (Claude API provider)
 	ClaudeMaxTurns        int           // CLAUDE_MAX_TURNS: model turns per task (Claude API provider)
+
+	// --- Local model agent (v4.5, see local_agent.go) ---
+	LocalURL    string // LOCAL_URL: Ollama server for the local agent (default OLLAMA_URL)
+	LocalModel  string // LOCAL_MODEL: tool-calling model (default qwen3.5:9b)
+	LocalNumCtx int    // LOCAL_NUM_CTX: context window in tokens
+	LocalThink  bool   // LOCAL_THINK: let the model reason before it acts
 }
 
 func env(key, def string) string {
@@ -151,6 +157,11 @@ func loadConfig() Config {
 		ClaudeApprovalTimeout: time.Duration(envInt("CLAUDE_APPROVAL_TIMEOUT_SECONDS", 120)) * time.Second,
 		ClaudeCommandTimeout:  time.Duration(envInt("CLAUDE_COMMAND_TIMEOUT_SECONDS", 120)) * time.Second,
 		ClaudeMaxTurns:        envInt("CLAUDE_MAX_TURNS", 20),
+
+		LocalURL:    strings.TrimRight(env("LOCAL_URL", env("OLLAMA_URL", "http://127.0.0.1:11434")), "/"),
+		LocalModel:  env("LOCAL_MODEL", localDefaultModel),
+		LocalNumCtx: envInt("LOCAL_NUM_CTX", 16384),
+		LocalThink:  !envFalse("LOCAL_THINK"),
 	}
 }
 

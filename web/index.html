@@ -511,6 +511,7 @@
                   <option value="openai">OpenAI-compatible</option>
                   <option value="claude">Claude Code (runs tasks here)</option>
                   <option value="claude-api">Claude API (runs tasks here)</option>
+                  <option value="local">Local model (runs tasks here)</option>
                   <option value="offline">Offline (device state)</option>
                 </select>
                 <select id="museTargetDeviceSelect" class="custom-select fit" aria-label="Target device">
@@ -1068,6 +1069,8 @@ to call report_live_activity before each step.
       box.style.display = 'block';
       box.textContent = provider.startsWith('claude')
         ? `Claude is working on this device. Each command or file change it wants to make appears at the top of the page for you to approve or deny. Progress shows in the live feed…`
+        : provider === 'local'
+        ? `The local model is working on this device. Each command it wants to run appears at the top of the page for you to approve or deny. The first task can take a minute while the model loads. Progress shows in the live feed…`
         : `Sending to ${provider} on ${targetDevice === 'localhost' ? 'this device' : targetDevice}…`;
 
       // The server reports every dispatch step to the live feed and tracks it as a task.

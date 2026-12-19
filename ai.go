@@ -20,6 +20,8 @@ import (
 //	meta    Meta's model API — an OpenAI-compatible endpoint set by META_API_BASE
 //	claude  Claude Code CLI on this device; commands need operator approval (claude.go)
 //	claude-api Anthropic API with a run_command tool; same approval (claude.go)
+//	local   open model on this device (Ollama) with the same run_command tool
+//	        and the same approval (local_agent.go)
 //	offline built-in answers from local state, no model needed
 type AIConnector struct {
 	app    *App
@@ -149,7 +151,10 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 	}
 
 	res := DispatchResult{Provider: provider, TaskID: taskID, Status: "completed"}
-	isClaude := provider == "claude" || provider == "claude-code" || provider == "claude-api"
+	if provider == "local-agent" {
+		provider, res.Provider = "local", "local"
+	}
+	isClaude := provider == "claude" || provider == "claude-code" || provider == "claude-api" || provider == "local"
 	if intent := DetectSafeIntent(prompt); intent != "" && !isClaude {
 		report("RUNNING SAFE INTENT: "+strings.ToUpper(intent), 40, "running")
 		res.Type, res.Answer = "intent", c.app.platform.RunSafeIntent(intent)
@@ -182,17 +187,23 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 				report(fmt.Sprintf("SENDING PROMPT TO META (%s)", res.Model), 20, "running")
 				res.Answer, err = c.openAICompatible(ctx, c.app.cfg.MetaAPIBase, c.app.cfg.MetaAPIKey, res.Model, prompt, req.Untrusted)
 			}
-		case "claude", "claude-code", "claude-api":
+		case "claude", "claude-code", "claude-api", "local":
 			res.Type = "claude-code"
-			if provider == "claude-api" {
+			who := "Claude"
+			switch provider {
+			case "claude-api":
 				res.Type = "claude-api"
+			case "local":
+				res.Type, who = "local-agent", "The local model"
 			}
 			switch {
 			case req.Untrusted:
 				// G10: text from other agents must never drive commands on this device.
-				err = errors.New("Claude runs commands on this device, so it only takes tasks from the dashboard operator, not from other agents")
+				err = errors.New(who + " runs commands on this device, so it only takes tasks from the dashboard operator, not from other agents")
 			case !c.app.isThisDevice(target):
-				err = fmt.Errorf("Claude can only work on this device (%s); %q is a remote device. Run MCPTracker on that device to use Claude there", c.app.cfg.NodeName, target)
+				err = fmt.Errorf("%s can only work on this device (%s); %q is a remote device. Run MCPTracker on that device to use it there", who, c.app.cfg.NodeName, target)
+			case provider == "local":
+				res.Answer, res.Model, err = c.localAgent(ctx, req.Model, prompt, report)
 			case provider == "claude-api":
 				res.Answer, res.Model, err = c.claudeAPI(ctx, prompt, report)
 			default:
