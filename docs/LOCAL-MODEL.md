@@ -21,51 +21,36 @@ Contents
 
 ## 1. Which dispatch option to pick
 
-The **AI dispatch** box has two groups of options.
-
-**Runs tasks here (asks you before each command)**
+The **AI dispatch** menu has three options. All three carry out the task on this device and ask you before each command.
 
 | Option | Model | Needs |
 |---|---|---|
-| **Local model (runs tasks here)** | Open model in Ollama on this computer (default `qwen3.5:9b`) | Ollama and a downloaded model. No internet. |
-| **Claude Code (runs tasks here)** | Claude, through the Claude Code app signed in on this computer | Claude Code and a Pro or Max plan |
-| **Claude API (runs tasks here)** | Claude, through the Anthropic API | An Anthropic API key |
+| **Local model** | Open model in Ollama on this computer (default `qwen3.5:9b`) | Ollama and a downloaded model. No internet. |
+| **Claude Code** | Claude, through the Claude Code app signed in on this computer | Claude Code and a Pro or Max plan |
+| **Claude API** | Claude, through the Anthropic API | An Anthropic API key |
 
-**Answers only (never runs commands)**
+The dashboard remembers the option you used last.
 
-| Option | What it does |
-|---|---|
-| **Ollama chat (answers only)** | Sends your text to `OLLAMA_MODEL` once and shows the reply. |
-| **Meta model API / OpenAI-compatible (answers only)** | The same, with a cloud model. |
-| **Offline (device state)** | Built-in answers from MCPTracker's own data. No model. |
+### Answer-only providers (not in the menu)
 
-### "Ollama chat" and "Local model" are different
+Before 4.5.1 the menu also had **Ollama (local)**, **Meta model API**, **OpenAI-compatible** and **Offline**. Those only write a reply and never run commands, so they were removed from the menu to keep it simple. They still work behind the scenes:
 
-Both use Ollama, which makes them easy to mix up. They do different jobs:
+* Schedules and the API use them when `AI_PROVIDER` is `ollama`, `openai`, `meta` or `offline`, or when a request names them in `aiProvider`.
+* The built-in checks (disk space, memory usage, ...) still answer those requests, and the offline fallback still answers when Ollama is down.
 
-| | **Ollama chat (answers only)** | **Local model (runs tasks here)** |
+They differ from **Local model** like this:
+
+| | `ollama` (answer only) | **Local model** (`local`) |
 |---|---|---|
 | What you get | One written reply | A finished task: it runs commands and reports the result |
-| Runs commands | Never. It can only suggest them. | Yes, after you approve each one |
-| Approval cards | None | One per command |
+| Runs commands | Never | Yes, after you approve each one |
 | Model setting | `OLLAMA_MODEL` (default `llama3.2:3b`) | `LOCAL_MODEL` (default `qwen3.5:9b`) |
 | Model must support tools | No | Yes |
-| Phrases such as "check disk" | Answered by MCPTracker's built-in checks, not the model | Go to the model like any task |
+| Phrases such as "check disk" | Answered by built-in checks | Go to the model like any task |
 | If Ollama is down | Falls back to an offline answer | Stops with steps to fix it |
-| Request time limit | `AI_TIMEOUT_MS` (60 s) | `CLAUDE_TIMEOUT_MINUTES` (15 min) for the whole task |
+| Time limit | `AI_TIMEOUT_MS` (60 s) per request | `CLAUDE_TIMEOUT_MINUTES` (15 min) per task |
 
-**Rule of thumb:** to get something *done* on this computer, pick **Local model**. To *ask a question*, pick **Ollama chat**.
-
-Signs that you picked **Ollama chat** by mistake:
-
-* The answer tells you which commands to run instead of running them.
-* No approval card appears.
-* The result line under the answer says `ollama`, `intent` or `offline-fallback`. For **Local model** it says `local-agent`.
-* The reply mentions `llama3.2:3b` not being found and then answers "from local state".
-
-The dashboard remembers the option you used last, so once you pick **Local model** it stays picked.
-
-To use the same model for both, set `OLLAMA_MODEL=qwen3.5:9b` too. Ollama keeps one copy of the model.
+The result line under an answer shows which one ran: `local-agent` for **Local model**, and `ollama`, `intent` or `offline-fallback` for the answer-only path.
 
 ---
 
@@ -148,7 +133,7 @@ Commands run as the user that runs MCPTracker. If you run MCPTracker as a servic
 ## 5. Run a task
 
 1. Open the dashboard.
-2. In **AI dispatch**, pick **Local model (runs tasks here)** and **This device**.
+2. In **AI dispatch**, pick **Local model** and **This device**.
 3. Type the task, for example: `Find the 5 largest files in my Downloads folder and tell me their sizes.`
 4. Press **Dispatch**. The first task can take a minute while the model loads.
 5. An approval card appears at the top of the page for each command, showing the exact command, the model's reason and the folder. Press **Approve** to run it or **Deny** to block it.
@@ -249,7 +234,8 @@ If the model goes the wrong way, deny the command. It is told the command was de
 | "the model qwen3.5:9b is not downloaded yet" | `ollama pull qwen3.5:9b`, or set `LOCAL_MODEL` to a model in `ollama list`. |
 | "... cannot call tools" | Pick a model with the `tools` tag. |
 | "... has no thinking mode" | Set `LOCAL_THINK=false`. |
-| The answer lists commands but nothing ran | You're on **Ollama chat**. Pick **Local model** ([section 1](#ollama-chat-and-local-model-are-different)). |
+| The menu still shows Ollama, Meta, OpenAI or brackets | You're running an older build or a cached page. Run the 4.5.1 binary and reload with Ctrl+Shift+R. |
+| "(the model returned no answer)" | Fixed in 4.5.1: the model is now asked once more for its summary. If you still see it, set `LOCAL_THINK=false`. |
 | No approval card appears | Check that the result line says `local-agent`, and that the dashboard shows as connected. |
 | `ollama ps` shows `100% CPU` | Check `nvidia-smi`. Reinstall the driver if needed, then `sudo systemctl restart ollama`. |
 | Very slow, or "took longer than CLAUDE_TIMEOUT_MINUTES" | See [Speed and tuning](#8-speed-and-tuning). Raise `CLAUDE_TIMEOUT_MINUTES` or use `qwen3.5:4b`. |

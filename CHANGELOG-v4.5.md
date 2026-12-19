@@ -21,3 +21,14 @@ Adds **Local model (runs tasks here)** (`local`) to the AI dispatch box: an open
 * Text tool-call parser: plain, fenced, `parameters` key, string arguments; ordinary text is not taken as a call.
 
 Tested by the owner on Ubuntu 26.04 with an RTX 4050 Laptop GPU and `qwen3.5:9b`.
+
+---
+
+# 4.5.1: simpler AI dispatch menu
+
+| Change | Where |
+|---|---|
+| The AI dispatch menu now has only the three options that carry out tasks, with plain names: **Local model**, **Claude Code**, **Claude API**. Ollama chat, Meta model API, OpenAI-compatible and Offline are gone from the menu but still work for schedules and the API (`AI_PROVIDER`, `aiProvider`), including the built-in checks and the offline fallback. | `web/index.html` |
+| Prompt hint now reads "Describe a task to run on this device". | `web/index.html` |
+| Fix: a thinking model that ended a finished task with an empty reply showed "(the model returned no answer)". MCPTracker now asks it once, without thinking, for its summary. | `local_agent.go`, `local_agent_test.go` |
+| Docs updated for the new menu. | `docs/LOCAL-MODEL.md`, `README.md`, `.env.example` |

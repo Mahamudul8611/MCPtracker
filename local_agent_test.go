@@ -107,3 +107,35 @@ func TestParseTextToolCall(t *testing.T) {
 		t.Fatal("plain text taken as a call")
 	}
 }
+
+// A thinking model that ends with an empty reply is asked once for its answer.
+func TestLocalAgentAsksForMissingAnswer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	var calls int32
+	var last atomic.Value
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buf := new(bytes.Buffer)
+		buf.ReadFrom(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch atomic.AddInt32(&calls, 1) {
+		case 1:
+			w.Write([]byte(`{"model":"qwen3.5:9b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"run_command","arguments":{"command":"echo made-it","reason":"t"}}}]}}`))
+		case 2:
+			w.Write([]byte(`{"model":"qwen3.5:9b","done_reason":"stop","message":{"role":"assistant","content":"","thinking":"done"}}`))
+		default:
+			last.Store(buf.String())
+			w.Write([]byte(`{"model":"qwen3.5:9b","done_reason":"stop","message":{"role":"assistant","content":"Created the file."}}`))
+		}
+	}))
+	defer api.Close()
+	ts, app := newClaudeTestServer(t, func(c *Config) { c.LocalURL = api.URL; c.LocalModel = "qwen3.5:9b"; c.LocalThink = true })
+	got := decideNext(t, ts, true)
+	res := app.ai.Dispatch(context.Background(), DispatchRequest{Prompt: "make it", AIProvider: "local"})
+	<-got
+	b, _ := last.Load().(string)
+	if res.Answer != "Created the file." || !strings.Contains(b, "Give your final answer now") || !strings.Contains(b, `"think":false`) {
+		t.Fatalf("answer not recovered: %+v %s", res, b)
+	}
+}
