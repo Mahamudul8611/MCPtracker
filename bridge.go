@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -21,7 +22,9 @@ import (
 // Environment:
 //
 //	MCPTRACKER_URL    server URL (default http://127.0.0.1:3000)
-//	MCPTRACKER_TOKEN  bearer token, if the server has one
+//	MCPTRACKER_TOKEN  bearer token: the operator token or an agent token with the "mcp" scope
+//	MCPTRACKER_TLS_FINGERPRINT  SHA-256 of the server certificate to pin (https URLs)
+//	MCPTRACKER_CA_FILE          PEM CA bundle to trust instead of the system roots
 //	MCP_MODEL_NAME    label shown on the dashboard (e.g. "Gemini"); optional
 //	MCP_TIMEOUT_MS    per-request timeout (default 60000)
 func runBridge() int {
@@ -32,6 +35,19 @@ func runBridge() int {
 	client := &http.Client{Timeout: time.Duration(envInt("MCP_TIMEOUT_MS", 60000)) * time.Millisecond}
 
 	logf := func(format string, a ...any) { fmt.Fprintf(os.Stderr, "[mcptracker-bridge] "+format+"\n", a...) }
+
+	// ECMA-434 7.1.2: the client authenticates the server by its certificate.
+	tlsCfg, err := clientTLSConfig(env("MCPTRACKER_TLS_FINGERPRINT", ""), env("MCPTRACKER_CA_FILE", ""))
+	if err != nil {
+		logf("TLS settings: %v", err)
+		return 1
+	}
+	if tlsCfg != nil {
+		client.Transport = &http.Transport{TLSClientConfig: tlsCfg}
+	}
+	if strings.HasPrefix(base, "http://") && !isLoopbackURL(base) {
+		logf("WARNING: %s is plain HTTP: the token crosses the network readable. Use https://", base)
+	}
 
 	var outMu sync.Mutex
 	write := func(b []byte) {
@@ -151,4 +167,9 @@ func runBridge() int {
 	}
 	wg.Wait()
 	return 0
+}
+
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && isLoopbackHost(u.Hostname())
 }

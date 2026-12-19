@@ -12,3 +12,8 @@ dist/
 dist/
 mcptracker
 *.exe
+
+# generated secrets (v4.3)
+mcptracker.token
+mcptracker-tls.crt
+mcptracker-tls.key

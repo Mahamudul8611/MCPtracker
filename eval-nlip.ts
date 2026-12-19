@@ -1,4 +1,4 @@
-// Reproducible Evaluation & Security Benchmark for MCPTRACKER v4.2
+// Reproducible Evaluation & Security Benchmark for MCPTRACKER v4.3
 // Covers ECMA-430..434 / ISO/IEC 26637, 26638 (HTTP), 26639 (WebSocket), 26641 (Security Profiles)
 // Run: bun run eval-nlip.ts
 
@@ -42,18 +42,22 @@ async function testWebSocketBinding(): Promise<{ avgMs: string; echoed: number; 
       const msg = JSON.parse(String(ev.data));
       if (step === 0) {
         latencies.push(performance.now() - t0);
-        if (msg.submessages?.[0]?.content === "ws-eval-tok-1" && msg.signature) echoed++;
+        if (msg.submessages?.[0]?.content === "ws-eval-tok-1" && (msg.signature || msg.server_signature)) echoed++;
         step = 1;
         ws.send(JSON.stringify({
           messagetype: "Request",
           format: "text",
           subformat: "english",
           content: "Forged signature probe",
+          // MCPTRACKER-NLIP-SIG-v2 frame with a wrong signature (see SECURITY.md)
+          nonce: crypto.randomUUID(),
+          timestamp: new Date().toISOString(),
+          signature_alg: "hmac-sha256",
           signature: "deadbeef00000000000000000000000000000000000000000000000000000000",
           submessages: [{ format: "token", subformat: "session", content: "ws-eval-tok-2" }],
         }));
       } else if (step === 1) {
-        if (msg.error === "ecma434_signature_invalid") tamperedBlocked = true;
+        if (msg.error === "signature_invalid" || msg.error === "signing_disabled") tamperedBlocked = true;
         ws.close();
         const avg = (latencies.reduce((a, b) => a + b, 0) / Math.max(1, latencies.length)).toFixed(2);
         resolve({ avgMs: avg, echoed, tamperedBlocked });
@@ -65,7 +69,7 @@ async function testWebSocketBinding(): Promise<{ avgMs: string; echoed: number; 
 }
 
 async function main() {
-  console.log("=== MCPTRACKER v4.2 Multi-Binding & Security Profile Evaluation ===");
+  console.log("=== MCPTRACKER v4.3 Multi-Binding & Security Profile Evaluation ===");
 
   const discLatencies: number[] = [];
   for (let i = 0; i < 20; i++) {
@@ -120,7 +124,7 @@ async function main() {
   console.log(`Multi-Turn HTTP + Geo (n=${turnLatencies.length}): avg ${avg(turnLatencies)} ms | Token Echoed: ${echoedCount}/10`);
   console.log(`Malformed ECMA-430 Envelope Status: HTTP ${badRes.status} (expected 400)`);
   console.log(`ECMA-432 WebSocket Handshake: ${wsResult.avgMs} ms | Token Echoed: ${wsResult.echoed}/1 | Forged Sig Blocked: ${wsResult.tamperedBlocked}`);
-  console.log(`ECMA-434 SHA-256 Audit Chain Valid: ${verifyData.valid} (${verifyData.verified_entries} entries, head=${String(verifyData.head_hash).slice(0, 16)}...)`);
+  console.log(`Signed SHA-256 Audit Chain (project-defined) Valid: ${verifyData.valid} (${verifyData.verified_entries} entries, head=${String(verifyData.head_hash).slice(0, 16)}...)`);
 }
 
 main().catch(console.error);

@@ -15,6 +15,12 @@ RestartSec=3
 # Small footprint guard rails (plenty for a Pi Zero)
 MemoryMax=128M
 NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
 ProtectSystem=full
 ProtectHome=read-only
 ReadWritePaths=/opt/mcptracker

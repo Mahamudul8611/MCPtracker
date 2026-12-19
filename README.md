@@ -8,14 +8,14 @@
 
 - **Run Tasks & Projects Remotely:** Kick off scripts, diagnostics, file operations, and multi-step workflows on your home PC, Linux host, or Raspberry Pi from any browser.
 - **Watch Your AI Work Live:** Track real-time progress bars, active tool calls, and system health (CPU, RAM, temperature) across your machines, virtual machines, Docker containers, and Kubernetes pods.
-- **Keep Your Models Local & Private:** Connect offline Ollama models directly to your hardware so your prompts, code, and files never have to leave your network.
+- **Keep Your Models Local & Private:** Connect offline Ollama models directly to your hardware so your prompts, code, and files never have to leave your network. (This holds only for models that run on your network: with a cloud AI provider, or an MCP client whose model is in the cloud, what that model reads leaves the machine. See `LIMITS.md`.)
 - **Bridge Multiple AI Agents Safely:** Let different AI tools and remote agents collaborate across devices while a built-in **Consent Gate** pauses sensitive host actions for your explicit approval.
 
 **A Universal NLIP Browser, Multi-Agent Control Plane, and Tool-Boundary Consent Gate**
 
 [![Protocol](https://img.shields.io/badge/NLIP-ECMA--430%20%2F%20ECMA--431-62a8d8)](#ecma-430--ecma-431-compliance)
 [![MCP](https://img.shields.io/badge/MCP-HTTP%20%26%20Stdio%20Bridge-4fb27e)](#model-context-protocol-mcp-integration)
-[![Runtime](https://img.shields.io/badge/Go-Single%20Binary%20Embedded%20UI-ecedf0)](#quick-start--build)
+[![Runtime](https://img.shields.io/badge/Go-Single%20Binary%20Embedded%20UI-ecedf0)](#setup)
 [![Track](https://img.shields.io/badge/NDSS%20SafeOSE%20'27-Track%2001-d2a24c)](#overview)
 
 ---
@@ -23,7 +23,7 @@
 
 ## Overview
 
-**MCPTRACKER v4.2** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
+**MCPTRACKER v4.4** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
 
 Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enables operators to discover arbitrary NLIP-compliant agents across languages and runtimes, inspect their authentication posture and advertised capabilities, maintain stateful multi-turn sessions with mandatory correlation token echoing, exchange multimodal payloads (`text`, `structured`, `binary`, `location`), and enforce human-in-the-loop **SafeOSE Consent Gates** before external agents can inspect or control host infrastructure.
 
@@ -38,17 +38,19 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 
 ### 2. SafeOSE Human-in-the-Loop Consent Gate (`/api/nlip/consent`)
 * **Tool-Boundary Governance:** Protects local host resources against unauthorized cross-agent delegation with three selectable policies:
-  * **Ask before host actions** *(default)* — Prompts the operator when an external NLIP agent requests VM, container, or Kubernetes pod operations.
+  * **Ask before host actions** *(default)* — Prompts the operator when an external NLIP agent asks to read VMs, containers or pods, or to send text to the AI model. Only the plain status read runs unasked.
   * **Ask for every request** — Requires explicit human approval for all inbound NLIP tasks.
   * **Approve automatically** — Permits unattended execution for trusted internal workflows.
 * **Real-Time Approval Dock:** Pushes urgent `nlip_consent` Server-Sent Events (SSE) to a sticky browser banner showing the caller address, user agent, session ID, intent summary, and a **45-second auto-deny countdown**. Denied or timed-out requests return `HTTP 403` (`consent_denied`).
+
+* **Policy engine (v4.3):** each action (`telemetry`, `containers`, `pods`, `vms`, `ai`) resolves to `allow`, `consent` or `deny` from the mode, `NLIP_POLICY` and the calling agent's own policy. Agents can name the action explicitly with a submessage `{"format":"structured","subformat":"json","label":"intent","content":{"action":"telemetry"}}`; free text no longer decides whether the gate applies.
 
 ### 3. Unified MCP & Multi-Agent Telemetry
 * **Live Activity Feed (`/api/mcp/stream`):** Streams real-time execution steps, active model chips, and progress bars over SSE across NLIP peers, MCP clients, and local AI dispatches.
 * **Dual-Transport MCP Server:** Exposes a streamable HTTP MCP server at `/mcp` (for Claude Code, Cursor, VS Code, Windsurf) and a stdio bridge (`mcptracker bridge` for Gemini CLI and Claude Desktop), plus a lightweight webhook (`/api/mcp/events`) for custom Python/Bash/LLM scripts.
 
 ### 4. Fleet & Infrastructure Control Plane
-* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, or an offline deterministic device-state engine.
+* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API, which can run commands on this device after you approve each one), or an offline deterministic device-state engine.
 * **Hypervisors & Orchestration:** Lists and controls **KVM (`virsh`)**, **VirtualBox (`VBoxManage`)**, **VMware (`vmrun`)**, **Docker containers**, and **Kubernetes pods** from one offline-capable UI.
 * **Operations Suite:** Built-in task board, due-time reminders with browser notifications, projects, cron scheduler, and multi-device LAN ping monitor backed by SQLite.
 
@@ -58,7 +60,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 
 ```text
 +-----------------------------------------------------------------------------------+
-|                     BROWSER CLIENT (MCPTRACKER v4.2 Web UI)                       |
+|                     BROWSER CLIENT (MCPTRACKER v4.4 Web UI)                       |
 |  [Agent Selector & URL Bar]  [Capability & Lock Badges]  [Multi-Turn Session Tabs]|
 |  [Multimodal Composer: Text / JSON / Binary / Geo]  [Sticky SafeOSE Consent Dock] |
 +-----------------------------------------+-----------------------------------------+
@@ -112,9 +114,16 @@ mcptracker/
 ├── server.go               # HTTP router, auth middleware, REST & SSE endpoints
 ├── nlip.go                 # ECMA-430/431 NLIP client, server, discovery, sessions & consent gate
 ├── hub.go                  # Real-time SSE pub/sub broker
+├── auth.go                 # Operator & per-agent tokens, route classes, origin check, rate limit
+├── tlsutil.go              # Token bootstrap (mcptracker.token), HTTPS / self-signed certs, pinning
+├── policy.go               # Allow / consent / deny per action, output filter
+├── audit.go                # Signed NLIP audit log
+├── identity.go             # Node Ed25519 identity
+├── privilege.go            # Root / docker / libvirt privilege checks
 ├── mcp.go                  # MCP JSON-RPC 2.0 server & tool definitions
 ├── bridge.go               # Stdio-to-HTTP bridge for Gemini CLI & Claude Desktop
-├── ai.go                   # AI provider router (Ollama, OpenAI-compatible, offline fallback)
+├── ai.go                   # AI provider router (Ollama, OpenAI-compatible, Claude, offline fallback)
+├── claude.go               # Claude Code / Claude API providers and the command approval flow
 ├── infra.go                # KVM, VirtualBox, VMware, Docker, and Kubernetes integrations
 ├── scheduler.go            # Cron job runner & reminder notifier
 ├── store.go                # SQLite persistence layer
@@ -123,49 +132,150 @@ mcptracker/
 ├── nlip-peer.ts            # Standalone TypeScript/Bun NLIP peer agent for cross-framework demos
 ├── build.sh                # Cross-platform build script (Linux, macOS, Windows)
 ├── build.ps1               # Windows PowerShell build script
-└── deploy/                 # systemd service unit & deployment helpers
+├── deploy/                 # systemd service unit & install.sh
+└── *_test.go               # go test ./...
 ```
 
 ---
 
-## Quick Start & Build
+## Setup
 
-### Prerequisites
-* **Go 1.22+** (to compile from source; compiled binaries have zero runtime dependencies)
-* **Bun 1.1+** *(optional, for running the external `nlip-peer.ts` cross-framework peer)*
+MCPTRACKER is one file. The prebuilt binaries for every platform are in the root of this repository, so you only need Go if you want to build it yourself.
 
-### Linux / macOS
-```bash
-git clone <your-repo-url> mcptracker
-cd mcptracker
+| Your machine | Binary |
+| :--- | :--- |
+| Windows (64-bit) | `mcptracker-windows-amd64.exe` |
+| Linux PC / server | `mcptracker-linux-amd64` |
+| Raspberry Pi 4/5 (64-bit OS) | `mcptracker-linux-arm64` |
+| Raspberry Pi 2/3 (32-bit OS) | `mcptracker-linux-armv7` |
+| Pi Zero / Pi 1 | `mcptracker-linux-armv6` |
+| macOS (Apple silicon / Intel) | `mcptracker-macos-arm64` / `mcptracker-macos-amd64` |
 
-# Build binaries for Linux (amd64/arm64/armv6/armv7), macOS (amd64/arm64), and Windows (amd64)
-./build.sh
+### 1. Install and run on Windows
 
-# Run locally on http://0.0.0.0:3000
-./dist/mcptracker-linux-amd64
-```
-
-To install as a `systemd` service on Ubuntu/Debian:
-```bash
-sudo mkdir -p /opt/mcptracker
-sudo cp dist/mcptracker-linux-amd64 /opt/mcptracker/mcptracker
-sudo cp .env.example /opt/mcptracker/.env
-sudo systemctl enable --now mcptracker
-```
-
-### Windows (PowerShell)
 ```powershell
-cd mcptracker
-
-# Build mcptracker.exe
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-
-# Start server on http://0.0.0.0:3000
-.\mcptracker.exe
+git clone https://github.com/Mahamudul8611/MCPtracker.git
+cd MCPtracker
+copy .env.example .env          # optional: edit settings in Notepad
+.\mcptracker-windows-amd64.exe
 ```
 
-Open **`http://localhost:3000`** in any browser.
+Leave that window open and visit **http://localhost:3000**. Windows may ask to allow it through the firewall: allow it on private networks if you want to reach it from other devices.
+
+To build it yourself instead: install Go (https://go.dev/dl, version 1.27.4 or newer, see `go.mod`) and run `powershell -ExecutionPolicy Bypass -File .\build.ps1`. The binaries land in `dist\`.
+
+### 2. Install and run on Linux (and Raspberry Pi)
+
+**Option A: run it as yourself (recommended, and needed for Claude Code in AI dispatch)**
+
+```bash
+git clone https://github.com/Mahamudul8611/MCPtracker.git
+cd MCPtracker
+cp .env.example .env            # optional: edit settings
+chmod +x mcptracker-linux-amd64 # pick the binary for your CPU
+./mcptracker-linux-amd64
+```
+
+Do **not** use `sudo` for this. MCPTRACKER doesn't need root, and a sudo run leaves root-owned files behind (see [Troubleshooting](#troubleshooting)).
+
+**Option B: install it as a systemd service (starts at boot)**
+
+```bash
+cd MCPtracker
+sudo sh deploy/install.sh                       # no extra groups (safest)
+# or, to let it control Docker containers and VMs:
+sudo sh deploy/install.sh --groups docker,libvirt
+```
+
+The installer copies the binary to `/opt/mcptracker`, creates a `mcptracker` system user, writes `/opt/mcptracker/.env` with a fresh token and HTTPS (self-signed) turned on, and starts the service. It prints the address and the token at the end.
+
+```bash
+sudo systemctl status mcptracker      # is it running?
+journalctl -u mcptracker -f           # live logs
+sudo systemctl restart mcptracker     # after editing /opt/mcptracker/.env
+sudo systemctl stop mcptracker        # stop it (do this before running it by hand)
+```
+
+The service runs as the `mcptracker` user, not as you. That user can't see your Claude Code sign-in, so if you want **Claude Code** in AI dispatch, use Option A or follow [Claude Code doesn't work under sudo or the service](#claude-code-doesnt-work-under-sudo-or-the-service).
+
+To build from source on Linux/macOS: `./build.sh` (needs Go 1.27.4+, output in `dist/`).
+
+### 3. Your access token
+
+When MCPTRACKER listens on a network address (the default `HOST=0.0.0.0`), every API call, the dashboard, `/mcp` and `/nlip` need a token.
+
+* If `MCPTRACKER_TOKEN` is set in `.env`, that is your token.
+* Otherwise one is generated on first start and saved to **`mcptracker.token` in the same folder as the database** (the folder you ran it from, by default). The start-up log prints the path.
+* With the systemd install, the token is in `/opt/mcptracker/.env`:
+  `sudo grep '^MCPTRACKER_TOKEN=' /opt/mcptracker/.env`
+
+Read it:
+
+```powershell
+Get-Content .\mcptracker.token          # Windows
+```
+```bash
+cat mcptracker.token                    # Linux / macOS
+```
+
+Then open the dashboard, click **Token** at the bottom of the sidebar and paste it. The browser remembers it.
+
+Tip: set a fixed `MCPTRACKER_TOKEN=` in `.env` (generate one with `openssl rand -hex 24`) so the token stays the same wherever you run it from. If you only use MCPTRACKER on this one computer, `HOST=127.0.0.1` turns the token off entirely.
+
+### 4. Connect Claude Code (MCP over HTTP)
+
+Claude Code talks to the `/mcp` endpoint directly. Add it once for your user, so it works in every project:
+
+```bash
+claude mcp add --scope user --transport http mcptracker http://127.0.0.1:3000/mcp \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+On Windows PowerShell, put it on one line (or use a backtick `` ` `` instead of `\`). Replace `YOUR_TOKEN` with the token from step 3, and `127.0.0.1` with the server's IP if MCPTRACKER runs on another machine.
+
+Check it: `claude mcp list` should show `mcptracker` as connected, and `/mcp` inside Claude Code lists its tools. If you change the token later, remove and re-add it: `claude mcp remove --scope user mcptracker`.
+
+If the server uses HTTPS with the self-signed certificate, use `https://...` and tell Claude Code to trust the certificate: set `NODE_EXTRA_CA_CERTS` to the path of `mcptracker-tls.crt` (next to the database, for example `/opt/mcptracker/mcptracker-tls.crt`) before starting `claude`.
+
+### 5. Connect Claude Desktop (through the stdio bridge)
+
+Claude Desktop starts MCP servers as local programs, so it uses the built-in bridge, `mcptracker bridge`, which forwards to the HTTP server. Open Claude Desktop → **Settings → Developer → Edit Config** (the file is `%APPDATA%\Claude\claude_desktop_config.json` on Windows, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS) and add:
+
+```json
+{
+  "mcpServers": {
+    "mcptracker": {
+      "command": "C:\\Users\\YOU\\MCPtracker\\mcptracker-windows-amd64.exe",
+      "args": ["bridge"],
+      "env": {
+        "MCPTRACKER_URL": "http://127.0.0.1:3000",
+        "MCPTRACKER_TOKEN": "YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+Use the full path to the binary (double backslashes on Windows). Keep the MCPTRACKER server itself running, then fully quit and reopen Claude Desktop. For an HTTPS server, use `https://` in `MCPTRACKER_URL` and add `"MCPTRACKER_TLS_FINGERPRINT": "<sha256 printed at start-up>"`.
+
+The same bridge works for Gemini CLI and any other stdio-only MCP client. The dashboard's **Connect AI** button shows these snippets filled in with your address.
+
+### 6. Use Claude in AI dispatch (with approval cards)
+
+AI dispatch lets Claude run a task on the machine MCPTRACKER is running on. In the dashboard's **AI dispatch** box, pick a provider, choose **This device** as the target, type a task and press **Dispatch**.
+
+**Claude Code (runs tasks here)**: uses your own Claude Code sign-in, so a Pro or Max plan works with no API key.
+
+1. Install Claude Code from https://code.claude.com.
+2. Run `claude` once in a terminal **as the same user that runs MCPTRACKER** and sign in.
+3. Check that `claude --version` works in that same terminal. If it says "not found", see [Troubleshooting](#claude-is-not-recognized-on-windows), or set `CLAUDE_CLI_PATH` in `.env` to the full path.
+4. Optional: set `CLAUDE_WORKDIR` to the folder Claude should work in (default: your home folder).
+
+**Claude API (runs tasks here)**: uses the Anthropic API instead. Run `ant auth login`, or set `ANTHROPIC_API_KEY` in `.env`. The default model is `claude-opus-5-5`.
+
+**Approval cards.** Each shell command, file write or edit, and web fetch Claude wants to make appears as a card at the top of the dashboard, showing exactly what will run. Press **Approve** to let it run or **Deny** to block it. No answer within `CLAUDE_APPROVAL_TIMEOUT_SECONDS` (default 120) counts as Deny, and so does any error. Read-only steps (reading and searching files in the work folder) run without a card. Approvals apply even if your Claude settings have "allow" rules and even with `NLIP_CONSENT_MODE=auto_approve`. Only you can start these tasks: prompts from other agents are refused.
+
+Progress shows in the live feed, and every decision is kept in the signed audit log. MCPTRACKER removes its own token and API keys from Claude's environment.
 
 ---
 
@@ -190,17 +300,46 @@ Open **`http://localhost:3000`** in any browser.
 
 ---
 
+## Security (v4.3)
+
+See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In short:
+
+* **Always a token on the network.** If `HOST` is not loopback and `MCPTRACKER_TOKEN` is empty, a token is generated on first start and saved to `mcptracker.token` next to the database.
+* **HTTPS.** Set `TLS_CERT_FILE` + `TLS_KEY_FILE`, or `TLS_SELF_SIGNED=1`. Clients pin the certificate fingerprint printed at start-up (the stdio bridge takes `MCPTRACKER_TLS_FINGERPRINT`).
+* **One token per agent.** Dashboard → NLIP agents → Agent access, or `POST /api/agent-tokens`. Each token has scopes (`nlip`, `mcp`), its own policy, an optional Ed25519 key, and can be revoked alone.
+* **Signed, lasting audit log** at `/api/nlip/audit` (`/verify` checks every link and signature).
+* **Ethics statement** at `/.well-known/nlip-ethics` (ECMA-434 Profile 1, 7.1.3) and security policy at `/.well-known/nlip-security`.
+
 ## Configuration (`.env`)
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `PORT` | `3000` | HTTP port for the web UI, REST API, MCP, and NLIP endpoints |
-| `MCPTRACKER_TOKEN` | *(empty)* | Bearer token protecting management routes and inbound NLIP calls |
+| `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` = this computer only, no token needed) |
+| `PORT` | `3000` | Port for the web UI, REST API, MCP, and NLIP endpoints |
+| `MCPTRACKER_TOKEN` | *(empty → generated on network addresses)* | Operator token protecting management routes, `/mcp` and inbound NLIP calls |
+| `MCPTRACKER_INSECURE_NO_AUTH` | *(off)* | Run on a network address with no token (not recommended) |
+| `MCPTRACKER_ALLOW_QUERY_TOKEN` | *(off)* | Accept the legacy `?token=` URL parameter |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | *(empty)* | Serve HTTPS with this certificate |
+| `TLS_SELF_SIGNED` | *(off)* | Generate and keep a self-signed certificate next to the database |
+| `NLIP_CONSENT_MODE` | `approve_host_actions` | `approve_host_actions`, `strict_all` or `auto_approve` |
+| `NLIP_POLICY` | *(empty)* | Per-action override, e.g. `telemetry=allow,ai=deny` |
+| `NLIP_SIGNING_KEY` | *(token)* | HMAC key for MCPTRACKER-NLIP-SIG-v2 WebSocket signatures |
+| `AI_HOST_CONTEXT` | `minimal` | Host state in AI prompts: `none`, `minimal`, `full` |
+| `MCP_DISABLED_TOOLS` | *(empty)* | MCP tools to switch off |
+| `RATE_LIMIT_PER_MINUTE` | `120` | Throttle per agent on `/nlip` and `/mcp` |
 | `MCPTRACKER_DB` | `mcptracker.sqlite` | Path to the SQLite database file |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | Local or LAN Ollama endpoint for AI dispatch |
-| `OLLAMA_MODEL` | `llama3.2` | Default Ollama model name |
+| `OLLAMA_MODEL` | `llama3.2:3b` | Default Ollama model name |
 | `OPENAI_API_KEY` | *(empty)* | Optional API key for OpenAI-compatible or Gemini endpoints |
 | `OPENAI_BASE_URL` | *(empty)* | Optional custom base URL for OpenAI-compatible providers |
+| `CLAUDE_CLI_PATH` | `claude` | Claude Code binary for the Claude Code provider |
+| `CLAUDE_WORKDIR` | *(home folder)* | Folder Claude works in |
+| `CLAUDE_MODEL` | *(CLI default / `claude-opus-5-5`)* | Model for the Claude providers |
+| `CLAUDE_TIMEOUT_MINUTES` | `15` | Longest Claude task |
+| `CLAUDE_APPROVAL_TIMEOUT_SECONDS` | `120` | How long a command waits for your approval before it is denied |
+| `CLAUDE_COMMAND_TIMEOUT_SECONDS` | `120` | Longest single command (Claude API provider) |
+| `CLAUDE_MAX_TURNS` | `20` | Model turns per task (Claude API provider) |
+| `ANTHROPIC_API_KEY` | *(empty)* | Claude API provider (or use `ant auth login`) |
 
 ---
 
@@ -216,6 +355,83 @@ Open **`http://localhost:3000`** in any browser.
 | `GET / DELETE /api/nlip/sessions` | Inspect or clear stateful multi-turn NLIP session transcripts |
 | `GET / POST /api/nlip/consent` | Configure inbound consent policy and approve/deny pending host requests |
 | `POST /mcp`, `GET /api/mcp/stream` | MCP JSON-RPC 2.0 endpoint and real-time SSE telemetry stream |
+| `GET /nlip/ws` | ECMA-432 WebSocket binding (token + origin checked at the upgrade) |
+| `GET /api/nlip/audit`, `/verify` | Signed audit chain kept in SQLite |
+| `GET / POST / PATCH / DELETE /api/agent-tokens` | Per-agent tokens (operator only) |
+| `POST /api/claude/approval` | Approval requests from a running Claude Code task (one-time run secret only) |
+| `GET /.well-known/nlip-ethics`, `/nlip-security` | Ethics statement and security policy |
+
+---
+
+## Troubleshooting
+
+### `claude` is not recognized on Windows
+
+The Claude Code installer puts `claude.exe` in `%USERPROFILE%\.local\bin`, and that folder is often not on your PATH, so `claude` (and Claude Code in AI dispatch) is "not found". Add it to your user PATH once:
+
+```powershell
+$bin = "$env:USERPROFILE\.local\bin"
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path','User') + ";$bin", 'User')
+```
+
+Close and reopen PowerShell (and restart MCPTRACKER), then check `claude --version`. Or skip PATH and set the full path in `.env`:
+
+```
+CLAUDE_CLI_PATH=C:\Users\YOU\.local\bin\claude.exe
+```
+
+### Claude Code doesn't work under sudo or the service
+
+Claude Code keeps its sign-in in your home folder (`~/.claude`). Under `sudo`, MCPTRACKER runs as root, and as the systemd service it runs as the `mcptracker` user with home folders read-only. Neither can see your Claude, so dispatch fails with "not found" or "not signed in". Pick one:
+
+1. **Run MCPTRACKER as yourself** (simplest): `sudo systemctl stop mcptracker`, then `./mcptracker-linux-amd64` from your folder, without sudo.
+2. **Run the service as your user.** `sudo systemctl edit mcptracker` and add:
+   ```ini
+   [Service]
+   User=YOUR_USER
+   Group=YOUR_USER
+   ProtectHome=false
+   Environment=CLAUDE_CLI_PATH=/home/YOUR_USER/.local/bin/claude
+   ```
+   then `sudo chown -R YOUR_USER:YOUR_USER /opt/mcptracker` and `sudo systemctl restart mcptracker`.
+
+Find the full path with `which claude` (as yourself, not with sudo). Setting `CLAUDE_CLI_PATH` alone isn't enough for the `mcptracker` user: it also needs to be able to read your sign-in.
+
+### "permission denied" on `mcptracker.token`
+
+If you once ran MCPTRACKER with `sudo`, it created `mcptracker.token`, `mcptracker.sqlite` (and maybe `mcptracker-tls.*`) owned by root. Running it as yourself then fails with `open mcptracker.token: permission denied`. Give the files back to yourself:
+
+```bash
+sudo chown "$USER":"$USER" mcptracker.token mcptracker.sqlite* mcptracker-tls.* 2>/dev/null
+```
+
+(Or `sudo chown -R "$USER":"$USER" .` inside the MCPtracker folder.) Then run it again without sudo.
+
+### "address already in use"
+
+Something already listens on port 3000, usually the systemd service you installed earlier. Stop it before running by hand:
+
+```bash
+sudo systemctl stop mcptracker          # or: sudo systemctl disable --now mcptracker
+sudo ss -ltnp | grep :3000              # see what holds the port
+```
+
+On Windows: `netstat -ano | findstr :3000` and end that process, or close the other MCPTRACKER window. You can also run on another port with `PORT=3001` in `.env`.
+
+### 401 Unauthorized in the dashboard or in Claude
+
+The generated token belongs to the folder it was created in (next to the database). Running MCPTRACKER from a different folder, or switching between a manual run and the service, creates a different token, so the one saved in your browser and in Claude's MCP config stops working.
+
+1. Read the token the running server uses (see [Your access token](#3-your-access-token)).
+2. Dashboard: click **Token** in the sidebar and paste the new one.
+3. Claude Code: `claude mcp remove --scope user mcptracker`, then add it again with the new token.
+4. Claude Desktop: update `MCPTRACKER_TOKEN` in `claude_desktop_config.json` and restart it.
+
+To stop this happening, set a fixed `MCPTRACKER_TOKEN` in `.env`, or always run from the same folder.
+
+### The version label shows "…"
+
+The label next to the MCPTRACKER name fills in from the server (`/api/health`) as the page loads. If it stays at "…", the page can't reach the server: check that MCPTRACKER is still running and that the address is right. (Before v4.4 this label showed a fixed "v4.2" until the dashboard connected, which looked like an old version.)
 
 ---
 

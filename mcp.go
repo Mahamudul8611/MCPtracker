@@ -215,7 +215,7 @@ func (a *App) handleOne(ctx context.Context, raw json.RawMessage, sessionID stri
 	case "ping", "logging/setLevel":
 		return reply(map[string]any{}), ""
 	case "tools/list":
-		return reply(map[string]any{"tools": mcpTools}), ""
+		return reply(map[string]any{"tools": a.enabledTools()}), ""
 	case "resources/list":
 		return reply(map[string]any{"resources": []any{}}), ""
 	case "resources/templates/list":
@@ -236,6 +236,20 @@ func (a *App) handleOne(ctx context.Context, raw json.RawMessage, sessionID stri
 		}
 		if caller == "" {
 			caller = firstNonEmpty(sessions.client(sessionID), "MCP Client")
+		}
+		// G11: an agent token names the caller; a self-reported model name
+		// is shown next to it but can no longer impersonate another agent.
+		if who := callerFrom(ctx); !who.Admin {
+			if caller != who.Name && caller != "" {
+				caller = who.Name + " (" + caller + ")"
+			} else {
+				caller = who.Name
+			}
+			args["model"] = caller
+		}
+		if a.cfg.MCPDisabledTools[strings.ToLower(name)] {
+			// G13: the operator switched this tool off (MCP_DISABLED_TOOLS).
+			return fail(-32602, "Tool disabled on this server: "+name), ""
 		}
 		data, err := a.callTool(ctx, name, args, caller)
 		if err == errUnknownTool {
@@ -350,4 +364,16 @@ func (a *App) callTool(ctx context.Context, name string, args map[string]any, ca
 		})
 	}
 	return nil, errUnknownTool
+}
+
+// enabledTools hides the tools listed in MCP_DISABLED_TOOLS. Whatever a tool
+// returns goes to the MCP client and on to that client's model provider (G13).
+func (a *App) enabledTools() []tool {
+	out := make([]tool, 0, len(mcpTools))
+	for _, t := range mcpTools {
+		if !a.cfg.MCPDisabledTools[strings.ToLower(t.Name)] {
+			out = append(out, t)
+		}
+	}
+	return out
 }

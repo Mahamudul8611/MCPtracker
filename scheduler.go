@@ -181,8 +181,14 @@ func (a *App) ExecuteSchedule(ctx context.Context, s map[string]any) string {
 	var result string
 	status := "complete"
 	if raw, ok := strings.CutPrefix(cmd, "shell:"); ok {
+		priv := privilegedMembership()
 		if !a.cfg.AllowShell {
 			result, status = "Blocked: set ALLOW_ARBITRARY_SHELL=1 in .env to allow shell: schedules.", "error"
+		} else if len(priv) > 0 && !a.cfg.AllowShellPrivileged {
+			// G12: in the docker/libvirt group (or as root) a shell command is a
+			// route to root on this machine.
+			result, status = "Blocked: this service has root-equivalent access ("+strings.Join(priv, ", ")+
+				"). Remove it from those groups, or set ALLOW_SHELL_WITH_PRIVILEGED_GROUPS=1 if you accept that risk.", "error"
 		} else {
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			var ok bool
