@@ -50,7 +50,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 * **Dual-Transport MCP Server:** Exposes a streamable HTTP MCP server at `/mcp` (for Claude Code, Cursor, VS Code, Windsurf) and a stdio bridge (`mcptracker bridge` for Gemini CLI and Claude Desktop), plus a lightweight webhook (`/api/mcp/events`) for custom Python/Bash/LLM scripts.
 
 ### 4. Fleet & Infrastructure Control Plane
-* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API, which can run commands on this device after you approve each one), or an offline deterministic device-state engine.
+* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API) or a **local open model** (Ollama with tools, v4.5), which can run commands on this device after you approve each one, or an offline deterministic device-state engine.
 * **Hypervisors & Orchestration:** Lists and controls **KVM (`virsh`)**, **VirtualBox (`VBoxManage`)**, **VMware (`vmrun`)**, **Docker containers**, and **Kubernetes pods** from one offline-capable UI.
 * **Operations Suite:** Built-in task board, due-time reminders with browser notifications, projects, cron scheduler, and multi-device LAN ping monitor backed by SQLite.
 
@@ -124,6 +124,8 @@ mcptracker/
 ├── bridge.go               # Stdio-to-HTTP bridge for Gemini CLI & Claude Desktop
 ├── ai.go                   # AI provider router (Ollama, OpenAI-compatible, Claude, offline fallback)
 ├── claude.go               # Claude Code / Claude API providers and the command approval flow
+├── local_agent.go          # Local open model (Ollama) that runs tasks with the same approval flow
+├── docs/LOCAL-MODEL.md     # Local model guide
 ├── infra.go                # KVM, VirtualBox, VMware, Docker, and Kubernetes integrations
 ├── scheduler.go            # Cron job runner & reminder notifier
 ├── store.go                # SQLite persistence layer
@@ -279,6 +281,8 @@ Progress shows in the live feed, and every decision is kept in the signed audit 
 
 ### 7. Use a local open model in AI dispatch (no cloud, same approval cards)
 
+> **Full guide:** [docs/LOCAL-MODEL.md](docs/LOCAL-MODEL.md) covers choosing a model for your hardware, tuning, writing good tasks, troubleshooting, and how **Local model** differs from **Ollama chat (answers only)**.
+
 **Local model (runs tasks here)** does tasks the same way as Claude API: an open model runs on your own computer through [Ollama](https://ollama.com), gets a `run_command` tool, and every command it wants to run waits for your **Approve** card. Nothing leaves the device, and there is no API key or plan.
 
 The default model is **`qwen3.5:9b`** (tool calling and thinking, 6.6 GB download). It is the strongest tool-calling model that runs well on a laptop with 16 GB RAM and a 6 GB NVIDIA GPU (for example an RTX 4050 Laptop): most of it runs on the GPU and the rest on the CPU. For more speed, use `qwen3.5:4b`, which fits the GPU completely.
@@ -305,7 +309,7 @@ then `sudo systemctl restart ollama`.
 
 Windows: install Ollama from https://ollama.com/download, then run the same `ollama pull` in PowerShell.
 
-In the dashboard, pick **Local model (runs tasks here)** and **This device**, then dispatch a task. Settings (all optional): `LOCAL_MODEL` (default `qwen3.5:9b`), `LOCAL_URL` (default `OLLAMA_URL`), `LOCAL_NUM_CTX` (default `16384` tokens), `LOCAL_THINK` (default on; set `false` for faster, less careful answers or for models without thinking). It shares `CLAUDE_WORKDIR`, `CLAUDE_TIMEOUT_MINUTES`, `CLAUDE_APPROVAL_TIMEOUT_SECONDS`, `CLAUDE_COMMAND_TIMEOUT_SECONDS` and `CLAUDE_MAX_TURNS` with the Claude providers. Like Claude, it only takes tasks from you on the dashboard, never from other agents, and only for this device.
+In the dashboard, pick **Local model (runs tasks here)** and **This device**, then dispatch a task. Don't confuse it with **Ollama chat (answers only)**: that one only writes a reply and never runs commands. Settings (all optional): `LOCAL_MODEL` (default `qwen3.5:9b`), `LOCAL_URL` (default `OLLAMA_URL`), `LOCAL_NUM_CTX` (default `16384` tokens), `LOCAL_THINK` (default on; set `false` for faster, less careful answers or for models without thinking). It shares `CLAUDE_WORKDIR`, `CLAUDE_TIMEOUT_MINUTES`, `CLAUDE_APPROVAL_TIMEOUT_SECONDS`, `CLAUDE_COMMAND_TIMEOUT_SECONDS` and `CLAUDE_MAX_TURNS` with the Claude providers. Like Claude, it only takes tasks from you on the dashboard, never from other agents, and only for this device.
 
 A 9B model is good at clear, step-by-step device tasks (check this, find that, restart a service, tidy a folder). For long, open-ended work it is weaker than Claude, so keep tasks concrete.
 

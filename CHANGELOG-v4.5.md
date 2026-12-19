@@ -10,6 +10,8 @@ Adds **Local model (runs tasks here)** (`local`) to the AI dispatch box: an open
 | Tolerates small-model quirks: tool calls written as JSON text (also in ``` or `<tool_call>` blocks) and arguments sent as a JSON string. | `local_agent.go` |
 | Clear errors for Ollama not running, model not pulled, model without tools or thinking, and timeouts. No `AI_TIMEOUT_MS` cut-off per step (a laptop GPU can need minutes); `CLAUDE_TIMEOUT_MINUTES` still bounds the task. | `local_agent.go` |
 | Same rules as Claude: operator only (NLIP prompts refused, G10), this device only, safe intents don't take over the task, decisions in the signed audit log. | `ai.go` |
+| Dispatch menu grouped into "Runs tasks here" and "Answers only"; `Ollama (local)` renamed **Ollama chat (answers only)**; the last option you used is remembered. | `web/index.html` |
+| Full guide: [docs/LOCAL-MODEL.md](docs/LOCAL-MODEL.md). | `docs/` |
 | New settings `LOCAL_MODEL`, `LOCAL_URL`, `LOCAL_NUM_CTX`, `LOCAL_THINK`. Setup guide (README section 7) and troubleshooting entry. | `main.go`, `.env.example`, `README.md` |
 
 ## Tests (local_agent_test.go)
@@ -18,4 +20,4 @@ Adds **Local model (runs tasks here)** (`local`) to the AI dispatch box: an open
 * Untrusted prompts and remote targets refused; a stopped Ollama gives install/pull steps.
 * Text tool-call parser: plain, fenced, `parameters` key, string arguments; ordinary text is not taken as a call.
 
-Not tested against a real Ollama here (the build sandbox can't download models).
+Tested by the owner on Ubuntu 26.04 with an RTX 4050 Laptop GPU and `qwen3.5:9b`.
