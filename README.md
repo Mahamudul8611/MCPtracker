@@ -23,7 +23,7 @@
 
 ## Overview
 
-**MCPTRACKER v4.4** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
+**MCPTRACKER v4.5** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
 
 Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enables operators to discover arbitrary NLIP-compliant agents across languages and runtimes, inspect their authentication posture and advertised capabilities, maintain stateful multi-turn sessions with mandatory correlation token echoing, exchange multimodal payloads (`text`, `structured`, `binary`, `location`), and enforce human-in-the-loop **SafeOSE Consent Gates** before external agents can inspect or control host infrastructure.
 
@@ -50,7 +50,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 * **Dual-Transport MCP Server:** Exposes a streamable HTTP MCP server at `/mcp` (for Claude Code, Cursor, VS Code, Windsurf) and a stdio bridge (`mcptracker bridge` for Gemini CLI and Claude Desktop), plus a lightweight webhook (`/api/mcp/events`) for custom Python/Bash/LLM scripts.
 
 ### 4. Fleet & Infrastructure Control Plane
-* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API, which can run commands on this device after you approve each one), or an offline deterministic device-state engine.
+* **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API) or a **local open model** (Ollama with tools, v4.5), which can run commands on this device after you approve each one, or an offline deterministic device-state engine.
 * **Hypervisors & Orchestration:** Lists and controls **KVM (`virsh`)**, **VirtualBox (`VBoxManage`)**, **VMware (`vmrun`)**, **Docker containers**, and **Kubernetes pods** from one offline-capable UI.
 * **Operations Suite:** Built-in task board, due-time reminders with browser notifications, projects, cron scheduler, and multi-device LAN ping monitor backed by SQLite.
 
@@ -60,7 +60,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 
 ```text
 +-----------------------------------------------------------------------------------+
-|                     BROWSER CLIENT (MCPTRACKER v4.4 Web UI)                       |
+|                     BROWSER CLIENT (MCPTRACKER v4.5 Web UI)                       |
 |  [Agent Selector & URL Bar]  [Capability & Lock Badges]  [Multi-Turn Session Tabs]|
 |  [Multimodal Composer: Text / JSON / Binary / Geo]  [Sticky SafeOSE Consent Dock] |
 +-----------------------------------------+-----------------------------------------+
@@ -124,6 +124,8 @@ mcptracker/
 ├── bridge.go               # Stdio-to-HTTP bridge for Gemini CLI & Claude Desktop
 ├── ai.go                   # AI provider router (Ollama, OpenAI-compatible, Claude, offline fallback)
 ├── claude.go               # Claude Code / Claude API providers and the command approval flow
+├── local_agent.go          # Local open model (Ollama) that runs tasks with the same approval flow
+├── docs/LOCAL-MODEL.md     # Local model guide
 ├── infra.go                # KVM, VirtualBox, VMware, Docker, and Kubernetes integrations
 ├── scheduler.go            # Cron job runner & reminder notifier
 ├── store.go                # SQLite persistence layer
@@ -277,6 +279,40 @@ AI dispatch lets Claude run a task on the machine MCPTRACKER is running on. In t
 
 Progress shows in the live feed, and every decision is kept in the signed audit log. MCPTRACKER removes its own token and API keys from Claude's environment.
 
+### 7. Use a local open model in AI dispatch (no cloud, same approval cards)
+
+> **Full guide:** [docs/LOCAL-MODEL.md](docs/LOCAL-MODEL.md) covers choosing a model for your hardware, tuning, writing good tasks, troubleshooting, and how **Local model** differs from **Ollama chat (answers only)**.
+
+**Local model (runs tasks here)** does tasks the same way as Claude API: an open model runs on your own computer through [Ollama](https://ollama.com), gets a `run_command` tool, and every command it wants to run waits for your **Approve** card. Nothing leaves the device, and there is no API key or plan.
+
+The default model is **`qwen3.5:9b`** (tool calling and thinking, 6.6 GB download). It is the strongest tool-calling model that runs well on a laptop with 16 GB RAM and a 6 GB NVIDIA GPU (for example an RTX 4050 Laptop): most of it runs on the GPU and the rest on the CPU. For more speed, use `qwen3.5:4b`, which fits the GPU completely.
+
+Linux (Ubuntu):
+
+```bash
+nvidia-smi                                   # must list your GPU; if not, install the NVIDIA driver first
+curl -fsSL https://ollama.com/install.sh | sh  # installs Ollama as a service on 127.0.0.1:11434
+ollama pull qwen3.5:9b
+ollama run qwen3.5:9b "say hi"               # first load takes a while
+ollama ps                                     # PROCESSOR column shows how much is on the GPU
+```
+
+Optional, to fit a longer context into 6 GB of VRAM: `sudo systemctl edit ollama` and add
+
+```ini
+[Service]
+Environment=OLLAMA_FLASH_ATTENTION=1
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+```
+
+then `sudo systemctl restart ollama`.
+
+Windows: install Ollama from https://ollama.com/download, then run the same `ollama pull` in PowerShell.
+
+In the dashboard, pick **Local model (runs tasks here)** and **This device**, then dispatch a task. Don't confuse it with **Ollama chat (answers only)**: that one only writes a reply and never runs commands. Settings (all optional): `LOCAL_MODEL` (default `qwen3.5:9b`), `LOCAL_URL` (default `OLLAMA_URL`), `LOCAL_NUM_CTX` (default `16384` tokens), `LOCAL_THINK` (default on; set `false` for faster, less careful answers or for models without thinking). It shares `CLAUDE_WORKDIR`, `CLAUDE_TIMEOUT_MINUTES`, `CLAUDE_APPROVAL_TIMEOUT_SECONDS`, `CLAUDE_COMMAND_TIMEOUT_SECONDS` and `CLAUDE_MAX_TURNS` with the Claude providers. Like Claude, it only takes tasks from you on the dashboard, never from other agents, and only for this device.
+
+A 9B model is good at clear, step-by-step device tasks (check this, find that, restart a service, tidy a folder). For long, open-ended work it is weaker than Claude, so keep tasks concrete.
+
 ---
 
 ## Cross-Framework NLIP Demo Walkthrough
@@ -338,7 +374,11 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 | `CLAUDE_TIMEOUT_MINUTES` | `15` | Longest Claude task |
 | `CLAUDE_APPROVAL_TIMEOUT_SECONDS` | `120` | How long a command waits for your approval before it is denied |
 | `CLAUDE_COMMAND_TIMEOUT_SECONDS` | `120` | Longest single command (Claude API provider) |
-| `CLAUDE_MAX_TURNS` | `20` | Model turns per task (Claude API provider) |
+| `CLAUDE_MAX_TURNS` | `20` | Model turns per task (Claude API and local model) |
+| `LOCAL_MODEL` | `qwen3.5:9b` | Ollama model for **Local model (runs tasks here)**; must support tools |
+| `LOCAL_URL` | *(`OLLAMA_URL`)* | Ollama server for the local model |
+| `LOCAL_NUM_CTX` | `16384` | Context window in tokens for the local model |
+| `LOCAL_THINK` | `true` | Let the local model reason before each step |
 | `ANTHROPIC_API_KEY` | *(empty)* | Claude API provider (or use `ant auth login`) |
 
 ---
@@ -434,6 +474,10 @@ To stop this happening, set a fixed `MCPTRACKER_TOKEN` in `.env`, or always run 
 The label next to the MCPTRACKER name fills in from the server (`/api/health`) as the page loads. If it stays at "…", the page can't reach the server: check that MCPTRACKER is still running and that the address is right. (Before v4.4 this label showed a fixed "v4.2" until the dashboard connected, which looked like an old version.)
 
 ---
+
+### Local model: "Ollama is not running" or "model ... not downloaded"
+
+Run `ollama list`. If the command is missing, install Ollama (section 7). If `qwen3.5:9b` is not listed, run `ollama pull qwen3.5:9b`. If Ollama runs on another machine or port, set `LOCAL_URL`. If `ollama ps` shows `100% CPU`, the NVIDIA driver is not in use: check `nvidia-smi`, then restart Ollama. If a task times out, raise `CLAUDE_TIMEOUT_MINUTES` or use `LOCAL_MODEL=qwen3.5:4b`.
 
 ## License
 

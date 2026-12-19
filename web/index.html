@@ -506,12 +506,17 @@
               <h2>AI dispatch</h2>
               <div class="header-tools">
                 <select id="museProviderSelect" class="custom-select fit" aria-label="AI provider">
-                  <option value="ollama">Ollama (local)</option>
-                  <option value="meta">Meta model API</option>
-                  <option value="openai">OpenAI-compatible</option>
-                  <option value="claude">Claude Code (runs tasks here)</option>
-                  <option value="claude-api">Claude API (runs tasks here)</option>
-                  <option value="offline">Offline (device state)</option>
+                  <optgroup label="Runs tasks here (asks you before each command)">
+                    <option value="local">Local model (runs tasks here)</option>
+                    <option value="claude">Claude Code (runs tasks here)</option>
+                    <option value="claude-api">Claude API (runs tasks here)</option>
+                  </optgroup>
+                  <optgroup label="Answers only (never runs commands)">
+                    <option value="ollama">Ollama chat (answers only)</option>
+                    <option value="meta">Meta model API (answers only)</option>
+                    <option value="openai">OpenAI-compatible (answers only)</option>
+                    <option value="offline">Offline (device state)</option>
+                  </optgroup>
                 </select>
                 <select id="museTargetDeviceSelect" class="custom-select fit" aria-label="Target device">
                   <option value="localhost">This device</option>
@@ -1055,10 +1060,20 @@ to call report_live_activity before each step.
       }).catch(() => {});
     }
 
+    // Remember the last dispatch provider, so a task-running choice stays picked.
+    (function restoreDispatchProvider() {
+      try {
+        const saved = localStorage.getItem('mcpt.dispatchProvider');
+        const sel = document.getElementById('museProviderSelect');
+        if (saved && sel && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+      } catch (_) {}
+    })();
+
     async function dispatchAI() {
       const prompt = document.getElementById('musePrompt').value.trim();
       if (!prompt) return;
       const provider = document.getElementById('museProviderSelect').value;
+      try { localStorage.setItem('mcpt.dispatchProvider', provider); } catch (_) {}
       const targetDevice = document.getElementById('museTargetDeviceSelect').value;
       const btn = document.getElementById('museBtn');
       const box = document.getElementById('museResponse');
@@ -1068,6 +1083,8 @@ to call report_live_activity before each step.
       box.style.display = 'block';
       box.textContent = provider.startsWith('claude')
         ? `Claude is working on this device. Each command or file change it wants to make appears at the top of the page for you to approve or deny. Progress shows in the live feed…`
+        : provider === 'local'
+        ? `The local model is working on this device. Each command it wants to run appears at the top of the page for you to approve or deny. The first task can take a minute while the model loads. Progress shows in the live feed…`
         : `Sending to ${provider} on ${targetDevice === 'localhost' ? 'this device' : targetDevice}…`;
 
       // The server reports every dispatch step to the live feed and tracks it as a task.
