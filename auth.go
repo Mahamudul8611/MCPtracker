@@ -362,6 +362,52 @@ func (a *App) agentTokenRoutes(h func(string, http.HandlerFunc)) {
 		a.hub.Changed("agent_tokens")
 		writeJSON(w, 200, map[string]any{"success": true, "revoked": true})
 	})
+	// Restore undoes a revoke: the same token works again.
+	h("POST /api/agent-tokens/{id}/restore", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			writeErr(w, 400, "invalid id")
+			return
+		}
+		res, err := a.store.Exec("UPDATE agent_tokens SET revoked_at = NULL WHERE id = ? AND revoked_at IS NOT NULL AND revoked_at != ''", id)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			writeErr(w, 404, "agent not found or not revoked")
+			return
+		}
+		a.store.Log("AUTH", fmt.Sprintf("Agent token #%d restored", id))
+		a.hub.Changed("agent_tokens")
+		writeJSON(w, 200, map[string]any{"success": true, "revoked": false})
+	})
+	// Purge deletes a revoked token for good, freeing its name. Only revoked
+	// tokens can be purged, so an active agent is never cut off by one click.
+	// The audit log keeps the agent's name, so its history is not lost.
+	h("DELETE /api/agent-tokens/{id}/purge", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			writeErr(w, 400, "invalid id")
+			return
+		}
+		row, err := a.store.QueryOne("SELECT name, revoked_at FROM agent_tokens WHERE id = ?", id)
+		if err != nil || row == nil {
+			writeErr(w, 404, "agent not found")
+			return
+		}
+		if toString(row["revoked_at"]) == "" {
+			writeErr(w, 409, "revoke the token before deleting it")
+			return
+		}
+		if _, err := a.store.Exec("DELETE FROM agent_tokens WHERE id = ? AND revoked_at IS NOT NULL AND revoked_at != ''", id); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		a.store.Log("AUTH", fmt.Sprintf("Agent token #%d ('%s') deleted", id, toString(row["name"])))
+		a.hub.Changed("agent_tokens")
+		writeJSON(w, 200, map[string]any{"success": true, "deleted": true})
+	})
 }
 
 // readBodyRaw decodes a JSON object without number conversion games.

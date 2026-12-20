@@ -32,3 +32,17 @@ Tested by the owner on Ubuntu 26.04 with an RTX 4050 Laptop GPU and `qwen3.5:9b`
 | Prompt hint now reads "Describe a task to run on this device". | `web/index.html` |
 | Fix: a thinking model that ended a finished task with an empty reply showed "(the model returned no answer)". MCPTracker now asks it once, without thinking, for its summary. | `local_agent.go`, `local_agent_test.go` |
 | Docs updated for the new menu. | `docs/LOCAL-MODEL.md`, `README.md`, `.env.example` |
+
+---
+
+# 4.5.2: delete or restore revoked agent tokens
+
+A revoked agent token no longer sits in **Agent access** for good.
+
+| Change | Where |
+|---|---|
+| **Restore** button on revoked tokens: the agent's old token works again (no need to hand out a new one). API: `POST /api/agent-tokens/{id}/restore`. | `auth.go`, `web/index.html` |
+| **Delete** button on revoked tokens: removes the token for good (asks first) and frees its name for a new token. Active tokens must be revoked first, so one click never cuts off a working agent. The signed audit log still names the agent. API: `DELETE /api/agent-tokens/{id}/purge`. | `auth.go`, `web/index.html` |
+| Both are operator-only (admin routes); an agent token can't restore or delete itself. Restores and deletes are written to the logs. | `auth.go` |
+
+Tests: `TestG11PerAgentTokens` now covers restore, delete of an active token refused (409), delete of a revoked one, name reuse, and a revoked token unable to restore itself.

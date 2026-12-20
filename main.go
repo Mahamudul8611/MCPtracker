@@ -25,7 +25,7 @@ import (
 
 const (
 	AppName    = "mcptracker"
-	AppVersion = "4.5.1"
+	AppVersion = "4.5.2"
 )
 
 // Config holds every runtime setting. All values come from the environment
