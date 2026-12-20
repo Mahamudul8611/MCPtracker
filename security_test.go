@@ -516,6 +516,29 @@ func TestG11PerAgentTokens(t *testing.T) {
 	if r := call(t, ts, "POST", "/nlip", telemetryIntent, auth(tok)...); r.code != 401 {
 		t.Errorf("a revoked token must be 401, got %d", r.code)
 	}
+	if r := call(t, ts, "POST", fmt.Sprintf("/api/agent-tokens/%d/restore", id), "", auth(tok)...); r.code != 401 {
+		t.Errorf("a revoked token must not restore itself, got %d", r.code)
+	}
+	if r := call(t, ts, "POST", fmt.Sprintf("/api/agent-tokens/%d/restore", id), "", auth("s3cret")...); r.code != 200 {
+		t.Fatalf("restore failed: %d", r.code)
+	}
+	if r := call(t, ts, "POST", "/nlip", telemetryIntent, auth(tok)...); r.code != 200 {
+		t.Errorf("a restored token should work again, got %d", r.code)
+	}
+	if r := call(t, ts, "DELETE", fmt.Sprintf("/api/agent-tokens/%d/purge", id), "", auth("s3cret")...); r.code != 409 {
+		t.Errorf("an active token must not be deleted, got %d", r.code)
+	}
+	call(t, ts, "DELETE", fmt.Sprintf("/api/agent-tokens/%d", id), "", auth("s3cret")...)
+	if r := call(t, ts, "DELETE", fmt.Sprintf("/api/agent-tokens/%d/purge", id), "", auth("s3cret")...); r.code != 200 {
+		t.Fatalf("delete of a revoked token failed: %d", r.code)
+	}
+	if l := call(t, ts, "GET", "/api/agent-tokens", "", auth("s3cret")...); strings.Contains(l.raw, `"reader"`) {
+		t.Error("a deleted token must leave the list")
+	}
+	if r := call(t, ts, "POST", "/nlip", telemetryIntent, auth(tok)...); r.code != 401 {
+		t.Errorf("a deleted token must be 401, got %d", r.code)
+	}
+	createAgent(t, ts, `{"name":"reader","scopes":["nlip"]}`) // name is free again
 	_, mcpTok := createAgent(t, ts, `{"name":"claude","scopes":["mcp"]}`)
 	r := call(t, ts, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_live_activity","arguments":{"action_message":"hi","model":"impostor"}}}`, auth(mcpTok)...)
 	if r.code != 200 || !strings.Contains(r.raw, "claude (impostor)") {

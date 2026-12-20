@@ -1370,7 +1370,10 @@ to call report_live_activity before each step.
               <span>${a.last_used_at ? 'Last used ' + escapeHtml(fmtDateTime(a.last_used_at)) : 'Never used'}</span></p>
           </div>
           <div class="item-actions">
-            ${a.revoked ? '' : `<button class="sm-btn btn-danger" onclick="revokeAgentToken(${Number(a.id)}, this)">Revoke</button>`}
+            ${a.revoked
+              ? `<button class="sm-btn ghost" onclick="restoreAgentToken(${Number(a.id)}, this)">Restore</button>
+                 <button class="sm-btn btn-danger" onclick="deleteAgentToken(${Number(a.id)}, this)">Delete</button>`
+              : `<button class="sm-btn btn-danger" onclick="revokeAgentToken(${Number(a.id)}, this)">Revoke</button>`}
           </div>
         </div>`).join('') : '<div class="empty-msg">No agent tokens yet. Agents can still use the operator token, but a token per agent lets you tell them apart and revoke one at a time.</div>';
     }
@@ -1402,6 +1405,25 @@ to call report_live_activity before each step.
       try {
         await apiFetch(`/api/agent-tokens/${id}`, { method: 'DELETE' });
         toast('Token revoked', 'ok');
+      } catch {}
+      loadAgentTokens();
+    }
+
+    async function restoreAgentToken(id, btn) {
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/agent-tokens/${id}/restore`, { method: 'POST' });
+        toast('Token restored. The agent can use its old token again.', 'ok');
+      } catch {}
+      loadAgentTokens();
+    }
+
+    async function deleteAgentToken(id, btn) {
+      if (!confirm('Delete this revoked token for good? This cannot be undone, but its name is freed for a new token.')) return;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/agent-tokens/${id}/purge`, { method: 'DELETE' });
+        toast('Token deleted', 'ok');
       } catch {}
       loadAgentTokens();
     }

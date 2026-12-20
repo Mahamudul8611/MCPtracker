@@ -342,7 +342,7 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 
 * **Always a token on the network.** If `HOST` is not loopback and `MCPTRACKER_TOKEN` is empty, a token is generated on first start and saved to `mcptracker.token` next to the database.
 * **HTTPS.** Set `TLS_CERT_FILE` + `TLS_KEY_FILE`, or `TLS_SELF_SIGNED=1`. Clients pin the certificate fingerprint printed at start-up (the stdio bridge takes `MCPTRACKER_TLS_FINGERPRINT`).
-* **One token per agent.** Dashboard → NLIP agents → Agent access, or `POST /api/agent-tokens`. Each token has scopes (`nlip`, `mcp`), its own policy, an optional Ed25519 key, and can be revoked alone.
+* **One token per agent.** Dashboard → NLIP agents → Agent access, or `POST /api/agent-tokens`. Each token has scopes (`nlip`, `mcp`), its own policy, an optional Ed25519 key, and can be revoked alone. A revoked token can be restored (`POST /api/agent-tokens/{id}/restore`) or deleted for good (`DELETE /api/agent-tokens/{id}/purge`).
 * **Signed, lasting audit log** at `/api/nlip/audit` (`/verify` checks every link and signature).
 * **Ethics statement** at `/.well-known/nlip-ethics` (ECMA-434 Profile 1, 7.1.3) and security policy at `/.well-known/nlip-security`.
 
@@ -398,6 +398,7 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 | `GET /nlip/ws` | ECMA-432 WebSocket binding (token + origin checked at the upgrade) |
 | `GET /api/nlip/audit`, `/verify` | Signed audit chain kept in SQLite |
 | `GET / POST / PATCH / DELETE /api/agent-tokens` | Per-agent tokens (operator only) |
+| `POST /api/agent-tokens/{id}/restore`, `DELETE /api/agent-tokens/{id}/purge` | Undo a revoke, or delete a revoked token (operator only) |
 | `POST /api/claude/approval` | Approval requests from a running Claude Code task (one-time run secret only) |
 | `GET /.well-known/nlip-ethics`, `/nlip-security` | Ethics statement and security policy |
 
