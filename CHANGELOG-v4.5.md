@@ -46,3 +46,21 @@ A revoked agent token no longer sits in **Agent access** for good.
 | Both are operator-only (admin routes); an agent token can't restore or delete itself. Restores and deletes are written to the logs. | `auth.go` |
 
 Tests: `TestG11PerAgentTokens` now covers restore, delete of an active token refused (409), delete of a revoked one, name reuse, and a revoked token unable to restore itself.
+
+---
+
+# 4.5.3: connect two devices
+
+| Change | Where |
+|---|---|
+| Fix: a Discover from another agent stayed at "30% running" on the dashboard for good. It is now one finished line. Refused, denied and failed messages also end properly, and the consent gate no longer stays at 75% after you approve. | `nlip.go` |
+| Messages from other agents use the same model as **Local model** in AI dispatch (`LOCAL_MODEL`), so one download serves both. They still only get a written answer and can't run commands (G10). They may take up to 3 minutes, and the sending side now waits long enough. | `ai.go`, `local_agent.go`, `nlip.go` |
+| `OLLAMA_MODEL` (schedules and API calls) defaults to `LOCAL_MODEL` instead of `llama3.2:3b`. If you only set `OLLAMA_MODEL` and other agents message this device, set `LOCAL_MODEL` too. | `main.go`, `.env.example` |
+| Clear errors when the model is missing or Ollama is not running, instead of "Ollama unreachable" for both. | `ai.go` |
+| Security: when the model fails, another agent now gets only the error. Before, it also got this device's status, or its open tasks if the message mentioned tasks. | `ai.go` |
+| Discover and Send work with another device's self-signed `https://` address. The dashboard shows the certificate's fingerprint and asks you to compare it first; nothing is sent before that. Only that certificate is accepted afterwards, and a changed one asks again. API: `POST /api/nlip/trust`. | `nlip_trust.go`, `tlsutil.go`, `web/index.html` |
+| A device on HTTPS shows its own fingerprint on the **NLIP agents** page. | `web/index.html` |
+| `deploy/install.sh` restarts the service, so running it again updates an installed device. | `deploy/install.sh` |
+| Guide: [docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md). | `docs/` |
+
+Tests: `nlip_connect_test.go`.

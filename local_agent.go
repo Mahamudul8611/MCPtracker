@@ -180,6 +180,50 @@ func (c *AIConnector) localRunTool(ctx context.Context, caller *Caller, call oll
 	return c.runApprovedCommand(ctx, in.Command)
 }
 
+// agentAnswer writes a reply to a message from another agent with the same
+// model as "Local model" in AI dispatch, but without tools, so nothing in the
+// message can run a command here (G10). num_ctx matches the local agent's so
+// Ollama keeps one copy of the model loaded for both.
+func (c *AIConnector) agentAnswer(ctx context.Context, prompt string, report func(string, float64, string)) (answer, model string, err error) {
+	cfg := c.app.cfg
+	model = firstNonEmpty(cfg.LocalModel, localDefaultModel)
+	ctx, cancel := context.WithTimeout(ctx, c.app.agentAITimeout())
+	defer cancel()
+	report(fmt.Sprintf("ANSWERING WITH LOCAL MODEL (%s): %s", model, clip(prompt, 120)), 20, "running")
+	numCtx := cfg.LocalNumCtx
+	if numCtx <= 0 {
+		numCtx = 16384
+	}
+	var out ollamaChatResponse
+	err = c.localPost(ctx, cfg.LocalURL+"/api/chat", map[string]any{
+		"model":      model,
+		"stream":     false,
+		"think":      false, // the other agent is waiting; answer directly
+		"keep_alive": "30m",
+		"options":    map[string]any{"num_ctx": numCtx},
+		"messages": []ollamaMessage{
+			{Role: "system", Content: c.systemPrompt(true)},
+			{Role: "user", Content: prompt},
+		},
+	}, &out)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "", model, fmt.Errorf("the local model took longer than %s; try a smaller LOCAL_MODEL such as qwen3.5:4b", c.app.agentAITimeout())
+	}
+	if err != nil {
+		return "", model, localError(err, cfg.LocalURL, model)
+	}
+	if answer = strings.TrimSpace(out.Message.Content); answer == "" {
+		return "", model, errors.New("the local model returned no answer")
+	}
+	return answer, model, nil
+}
+
+// agentAITimeout is how long a message from another agent may wait for the
+// local model: at least 3 minutes, because loading a model can take one.
+func (a *App) agentAITimeout() time.Duration {
+	return max(a.cfg.AITimeout, 3*time.Minute)
+}
+
 // decodeToolArgs accepts arguments as an object (Ollama) or a JSON string
 // holding one (OpenAI style, and some models).
 func decodeToolArgs(raw json.RawMessage) (runCommandInput, bool) {

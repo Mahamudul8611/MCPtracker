@@ -186,24 +186,37 @@ func generateSelfSigned(node string, extra []string) (certPEM, keyPEM []byte, er
 		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb}), nil
 }
 
+// normalizeFingerprint accepts a SHA-256 fingerprint with or without colons or
+// spaces, in either case.
+func normalizeFingerprint(s string) (string, error) {
+	fp := strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(strings.TrimSpace(s)))
+	if b, err := hex.DecodeString(fp); err != nil || len(b) != sha256.Size {
+		return "", errors.New("TLS fingerprint must be a SHA-256 hex string (64 hex characters)")
+	}
+	return fp, nil
+}
+
 // clientTLSConfig lets a client authenticate an MCPTRACKER server (ECMA-434
 // 7.1.2): pin the server's certificate fingerprint, or trust a CA file.
 // With neither, the system roots are used.
 func clientTLSConfig(fingerprint, caFile string) (*tls.Config, error) {
-	fp := strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(strings.TrimSpace(fingerprint)))
-	if fp != "" {
-		if len(fp) != 64 {
-			return nil, errors.New("TLS fingerprint must be a SHA-256 hex string (64 hex characters)")
+	if strings.TrimSpace(fingerprint) != "" {
+		fp, err := normalizeFingerprint(fingerprint)
+		if err != nil {
+			return nil, err
 		}
 		return &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			// Chain checks are replaced by the pin below, which is stricter.
 			InsecureSkipVerify: true,
 			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-				if len(raw) > 0 && certFingerprint(raw[0]) == fp {
-					return nil
+				if len(raw) == 0 {
+					return &certPinError{}
 				}
-				return errors.New("server certificate does not match the pinned fingerprint")
+				if got := certFingerprint(raw[0]); got != fp {
+					return &certPinError{Presented: got}
+				}
+				return nil
 			},
 		}, nil
 	}

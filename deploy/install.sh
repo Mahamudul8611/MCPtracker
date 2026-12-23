@@ -73,7 +73,8 @@ chown -R mcptracker:mcptracker /opt/mcptracker
 
 install -m 0644 "$HERE/deploy/mcptracker.service" /etc/systemd/system/mcptracker.service
 systemctl daemon-reload
-systemctl enable --now mcptracker
+systemctl enable mcptracker
+systemctl restart mcptracker   # also picks up the new binary on an update
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 PORT="$(grep '^PORT=' /opt/mcptracker/.env | cut -d= -f2 || true)"
