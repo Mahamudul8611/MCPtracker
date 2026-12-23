@@ -52,6 +52,7 @@ type NLIPAgentPeer struct {
 	LastStatus       string   `json:"last_status"`
 	LastSeenAt       string   `json:"last_seen_at,omitempty"`
 	AddedAt          string   `json:"added_at"`
+	TLSFingerprint   string   `json:"tls_fingerprint,omitempty"` // certificate the operator trusted (filled in for the list)
 }
 
 type NLIPOutboundRequest struct {
@@ -356,7 +357,7 @@ func (a *App) awaitConsent(ctx context.Context, item *NLIPPendingConsent, timeou
 	if a.hub != nil {
 		a.hub.Publish("nlip_consent", item)
 	}
-	go a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_required", activity, 50, "running")
+	a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_required", activity, 50, "running")
 
 	defer func() {
 		nlipConsentMu.Lock()
@@ -491,10 +492,16 @@ func (a *App) serveNLIP(ctx context.Context, info nlipRequestInfo, msg NLIPMessa
 		info.sigStatus = sigUnsigned
 	}
 	echoTokens := extractTokenSubmessages(msg)
+	// Activity is recorded in order (no goroutines): the dashboard shows an
+	// agent's latest event, so the closing one must come last.
+	agent, started := "NLIP "+info.caller.Name, false
 	finish := func(status int, decision string, reply NLIPMessage) nlipResult {
 		res := nlipResult{status: status, reply: reply}
 		if a.audit != nil {
 			res.auditHash = a.audit.Append(info.binding, info.caller.ID, extractSessionIDFromTokens(echoTokens), msg.Format, info.sigStatus, decision, info.raw).EntryHash
+		}
+		if started && status >= 400 {
+			a.emitNLIPActivity(agent, "nlip.response", fmt.Sprintf("NLIP REFUSED (%s): %s", decision, clip(valueString(reply.Content), 300)), 100, "error")
 		}
 		return res
 	}
@@ -506,17 +513,20 @@ func (a *App) serveNLIP(ctx context.Context, info nlipRequestInfo, msg NLIPMessa
 	isControl := (msg.Control != nil && *msg.Control) || strings.EqualFold(msg.MessageType, "Control")
 	summaryText := valueString(msg.Content)
 
-	go a.emitNLIPActivity(
-		"NLIP "+info.caller.Name,
+	if isControl {
+		// Answered at once, so it is a single finished event.
+		a.emitNLIPActivity(agent, "nlip.discover", fmt.Sprintf("NLIP DISCOVERY from %s: capabilities sent", info.caller.Name), 100, "complete")
+		return finish(http.StatusOK, "capabilities", a.buildNLIPCapabilitiesResponse(echoTokens))
+	}
+
+	started = true
+	a.emitNLIPActivity(
+		agent,
 		fmt.Sprintf("nlip.%s/%s", strings.ToLower(msg.Format), strings.ToLower(msg.Subformat)),
 		fmt.Sprintf("NLIP INBOUND [%s/%s] from %s (session=%s): %s", msg.Format, msg.Subformat, info.caller.Name, sessionID, clip(summaryText, 300)),
 		30,
 		"running",
 	)
-
-	if isControl {
-		return finish(http.StatusOK, "capabilities", a.buildNLIPCapabilitiesResponse(echoTokens))
-	}
 
 	action, err := explicitIntent(msg)
 	if err != nil {
@@ -528,19 +538,24 @@ func (a *App) serveNLIP(ctx context.Context, info nlipRequestInfo, msg NLIPMessa
 
 	switch a.nlipVerdict(action, info.caller) {
 	case verdictDeny:
-		go a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.policy_denied", fmt.Sprintf("POLICY DENIED %s FOR %s", action, info.caller.Name), 100, "error")
+		a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.policy_denied", fmt.Sprintf("POLICY DENIED %s FOR %s", action, info.caller.Name), 100, "error")
 		return finish(http.StatusForbidden, "policy_denied:"+action, nlipTextReply("policy_denied",
 			fmt.Sprintf("The '%s' action is not allowed for this agent by MCPTRACKER policy.", action), echoTokens))
 	case verdictConsent:
 		if !a.waitForOperatorConsent(ctx, info, msg, action, summaryText, sessionID) {
-			go a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_denied", "DENIED NLIP ACTION: "+clip(summaryText, 300), 100, "error")
+			a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_denied", "DENIED NLIP ACTION: "+clip(summaryText, 300), 100, "error")
 			return finish(http.StatusForbidden, "consent_denied:"+action, nlipTextReply("consent_denied",
 				"Execution denied or timed out at MCPTRACKER operator consent gate.", echoTokens))
 		}
-		go a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_approved", "APPROVED NLIP ACTION: "+clip(summaryText, 300), 75, "running")
+		a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_approved", "APPROVED NLIP ACTION: "+clip(summaryText, 300), 100, "complete")
+		a.emitNLIPActivity(agent, "nlip.running", fmt.Sprintf("WORKING ON (%s): %s", action, clip(summaryText, 300)), 60, "running")
 	}
 
 	answerText, structuredData := a.processNLIPContent(ctx, msg, action, info.caller)
+	progressStatus := "complete"
+	if d, ok := structuredData.(DispatchResult); ok && d.Status == "error" {
+		progressStatus = "error"
+	}
 	if a.cfg.NLIPOutputFilter {
 		rd := a.newRedactor()
 		answerText = rd.text(answerText)
@@ -565,7 +580,7 @@ func (a *App) serveNLIP(ctx context.Context, info nlipRequestInfo, msg NLIPMessa
 		Content:     answerText,
 		Submessages: subs,
 	}
-	go a.emitNLIPActivity("NLIP "+info.caller.Name, "nlip.response", fmt.Sprintf("NLIP RESPONDED (%s): %s", action, clip(answerText, 300)), 100, "complete")
+	a.emitNLIPActivity(agent, "nlip.response", fmt.Sprintf("NLIP RESPONDED (%s): %s", action, clip(answerText, 300)), 100, progressStatus)
 	return finish(http.StatusOK, "allowed:"+action, reply)
 }
 
@@ -615,18 +630,6 @@ func (a *App) resolveNLIPTarget(peerID, rawURL, overrideToken string) (targetURL
 		token = a.cfg.Token
 	}
 	return
-}
-
-// nlipHTTPClient trusts this server's own certificate (by fingerprint) for
-// calls to itself, and the system roots for everyone else.
-func (a *App) nlipHTTPClient(target string, timeout time.Duration) *http.Client {
-	c := &http.Client{Timeout: timeout}
-	if a.cfg.TLSEnabled && strings.HasPrefix(target, strings.TrimSuffix(a.selfNLIPURL(), "/nlip")) {
-		if tc, err := clientTLSConfig(a.cfg.TLSFingerprint, ""); err == nil && tc != nil {
-			c.Transport = &http.Transport{TLSClientConfig: tc}
-		}
-	}
-	return c
 }
 
 func resolveNLIPTargetRaw(peerID, rawURL, overrideToken string) (targetURL, peerName, token string, peerIdx int, err error) {
@@ -711,9 +714,15 @@ func (a *App) handleNLIPDiscover(w http.ResponseWriter, r *http.Request) {
 		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	client := a.nlipHTTPClient(targetURL, 10*time.Second)
-	resp, err := client.Do(httpReq)
+	client, err := a.nlipHTTPClient(targetURL, 10*time.Second)
+	var resp *http.Response
+	if err == nil {
+		resp, err = client.Do(httpReq)
+	}
 	if err != nil {
+		if writeUntrustedCert(w, targetURL, err) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
 		json.NewEncoder(w).Encode(map[string]any{"success": false, "http_status": 502, "error": err.Error()})
@@ -930,7 +939,7 @@ func (a *App) handleNLIPOutboundClient(w http.ResponseWriter, r *http.Request) {
 		Submessages: subs,
 	}
 
-	go a.emitNLIPActivity(
+	a.emitNLIPActivity(
 		"NLIP Client -> "+peerName,
 		"nlip.outbound",
 		fmt.Sprintf("SENDING NLIP [%s/%s] (session=%s) TO %s", format, subformat, sessionID, peerName),
@@ -950,10 +959,17 @@ func (a *App) handleNLIPOutboundClient(w http.ResponseWriter, r *http.Request) {
 		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	client := a.nlipHTTPClient(targetURL, 55*time.Second)
-	resp, err := client.Do(httpReq)
+	// The other side may wait 45 s for its operator, then for a local model.
+	client, err := a.nlipHTTPClient(targetURL, 60*time.Second+a.agentAITimeout())
+	var resp *http.Response
+	if err == nil {
+		resp, err = client.Do(httpReq)
+	}
 	if err != nil {
-		go a.emitNLIPActivity("NLIP Client -> "+peerName, "nlip.error", "NLIP SEND FAILED: "+err.Error(), 100, "error")
+		a.emitNLIPActivity("NLIP Client -> "+peerName, "nlip.error", "NLIP SEND FAILED: "+err.Error(), 100, "error")
+		if writeUntrustedCert(w, targetURL, err) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
 		json.NewEncoder(w).Encode(map[string]any{
@@ -1025,7 +1041,7 @@ func (a *App) handleNLIPOutboundClient(w http.ResponseWriter, r *http.Request) {
 	if a != nil && a.hub != nil {
 		a.hub.Publish("change", map[string]any{"topic": "nlip_sessions"})
 	}
-	go a.emitNLIPActivity(
+	a.emitNLIPActivity(
 		"NLIP Client -> "+peerName,
 		"nlip.reply",
 		fmt.Sprintf("NLIP REPLY (%d, token_echoed=%v): %s", resp.StatusCode, tokenEchoed, respSummary),
@@ -1159,6 +1175,11 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 			}
 			out[0].URL = fmt.Sprintf("%s://%s/nlip", scheme, r.Host)
 		}
+		for i := range out {
+			if !out[i].Builtin {
+				out[i].TLSFingerprint, _ = a.tlsPin(out[i].URL)
+			}
+		}
 		json.NewEncoder(w).Encode(out)
 
 	case http.MethodPost:
@@ -1243,14 +1264,23 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 		}
 		nlipPeersMu.Lock()
 		filtered := nlipPeers[:0]
+		removedURL := ""
 		for _, p := range nlipPeers {
 			if p.ID == id && !p.Builtin {
+				removedURL = p.URL
 				continue
 			}
 			filtered = append(filtered, p)
 		}
 		nlipPeers = filtered
+		stillUsed := false
+		for _, p := range nlipPeers {
+			stillUsed = stillUsed || tlsPinHost(p.URL) == tlsPinHost(removedURL)
+		}
 		nlipPeersMu.Unlock()
+		if !stillUsed {
+			a.forgetTLSPin(removedURL)
+		}
 		if a != nil && a.hub != nil {
 			a.hub.Publish("change", map[string]any{"topic": "nlip_peers"})
 		}

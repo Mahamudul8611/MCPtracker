@@ -142,6 +142,7 @@ func (a *App) Routes() http.Handler {
 	h("POST /api/nlip", a.handleNLIPInbound)
 	h("POST /api/nlip/discover", a.handleNLIPDiscover)
 	h("POST /api/nlip/send", a.handleNLIPOutboundClient)
+	h("POST /api/nlip/trust", a.handleNLIPTrust)
 	h("GET /api/nlip/agents", a.handleNLIPPeers)
 	h("POST /api/nlip/agents", a.handleNLIPPeers)
 	h("DELETE /api/nlip/agents/{id}", a.handleNLIPPeers)

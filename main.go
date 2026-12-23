@@ -25,7 +25,7 @@ import (
 
 const (
 	AppName    = "mcptracker"
-	AppVersion = "4.5.2"
+	AppVersion = "4.5.3"
 )
 
 // Config holds every runtime setting. All values come from the environment
@@ -120,7 +120,7 @@ func loadConfig() Config {
 		DBPath:          env("MCPTRACKER_DB", "mcptracker.sqlite"),
 		AIProvider:      strings.ToLower(env("AI_PROVIDER", "ollama")),
 		OllamaURL:       strings.TrimRight(env("OLLAMA_URL", "http://127.0.0.1:11434"), "/"),
-		OllamaModel:     env("OLLAMA_MODEL", "llama3.2:3b"),
+		OllamaModel:     env("OLLAMA_MODEL", env("LOCAL_MODEL", localDefaultModel)),
 		AITimeout:       time.Duration(envInt("AI_TIMEOUT_MS", 60000)) * time.Millisecond,
 		MetaAPIKey:      env("MODEL_API_KEY", ""),
 		MetaModel:       env("META_MODEL", ""),

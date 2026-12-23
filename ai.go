@@ -163,14 +163,21 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 		var err error
 		switch provider {
 		case "ollama":
+			if req.Untrusted {
+				// Another agent asked: same model as AI dispatch, but only a
+				// written answer. It has no tools (G10).
+				res.Type = "ollama"
+				res.Answer, res.Model, err = c.agentAnswer(ctx, prompt, report)
+				break
+			}
 			res.Model = firstNonEmpty(req.Model, c.app.cfg.OllamaModel)
 			report(fmt.Sprintf("SENDING PROMPT TO OLLAMA (%s): %s", res.Model, clip(prompt, 120)), 20, "running")
 			res.Type = "ollama"
 			res.Answer, err = c.ollama(ctx, res.Model, prompt, req.Untrusted)
 			if err != nil {
 				res.Type = "offline-fallback"
-				res.Answer = fmt.Sprintf("(Ollama unreachable at %s: %v — answered from local state)\n\n%s",
-					c.app.cfg.OllamaURL, err, c.offlineAnswer(prompt, taskID))
+				res.Answer = fmt.Sprintf("(%v. Answered from local state)\n\n%s",
+					localError(err, c.app.cfg.OllamaURL, res.Model), c.offlineAnswer(prompt, taskID))
 				err = nil
 			}
 		case "openai":

@@ -115,6 +115,7 @@ mcptracker/
 ├── nlip.go                 # ECMA-430/431 NLIP client, server, discovery, sessions & consent gate
 ├── hub.go                  # Real-time SSE pub/sub broker
 ├── auth.go                 # Operator & per-agent tokens, route classes, origin check, rate limit
+├── nlip_trust.go           # Trusting other devices' certificates by fingerprint
 ├── tlsutil.go              # Token bootstrap (mcptracker.token), HTTPS / self-signed certs, pinning
 ├── policy.go               # Allow / consent / deny per action, output filter
 ├── audit.go                # Signed NLIP audit log
@@ -126,6 +127,7 @@ mcptracker/
 ├── claude.go               # Claude Code / Claude API providers and the command approval flow
 ├── local_agent.go          # Local open model (Ollama) that runs tasks with the same approval flow
 ├── docs/LOCAL-MODEL.md     # Local model guide
+├── docs/CONNECT-DEVICES.md # Connect two devices, and update them
 ├── infra.go                # KVM, VirtualBox, VMware, Docker, and Kubernetes integrations
 ├── scheduler.go            # Cron job runner & reminder notifier
 ├── store.go                # SQLite persistence layer
@@ -341,7 +343,7 @@ A 9B model is good at clear, step-by-step device tasks (check this, find that, r
 See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In short:
 
 * **Always a token on the network.** If `HOST` is not loopback and `MCPTRACKER_TOKEN` is empty, a token is generated on first start and saved to `mcptracker.token` next to the database.
-* **HTTPS.** Set `TLS_CERT_FILE` + `TLS_KEY_FILE`, or `TLS_SELF_SIGNED=1`. Clients pin the certificate fingerprint printed at start-up (the stdio bridge takes `MCPTRACKER_TLS_FINGERPRINT`).
+* **HTTPS.** Set `TLS_CERT_FILE` + `TLS_KEY_FILE`, or `TLS_SELF_SIGNED=1`. Clients pin the certificate fingerprint printed at start-up (the stdio bridge takes `MCPTRACKER_TLS_FINGERPRINT`; the dashboard asks you to confirm it the first time you connect to another device, see [docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md)).
 * **One token per agent.** Dashboard → NLIP agents → Agent access, or `POST /api/agent-tokens`. Each token has scopes (`nlip`, `mcp`), its own policy, an optional Ed25519 key, and can be revoked alone. A revoked token can be restored (`POST /api/agent-tokens/{id}/restore`) or deleted for good (`DELETE /api/agent-tokens/{id}/purge`).
 * **Signed, lasting audit log** at `/api/nlip/audit` (`/verify` checks every link and signature).
 * **Ethics statement** at `/.well-known/nlip-ethics` (ECMA-434 Profile 1, 7.1.3) and security policy at `/.well-known/nlip-security`.
@@ -365,7 +367,7 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 | `RATE_LIMIT_PER_MINUTE` | `120` | Throttle per agent on `/nlip` and `/mcp` |
 | `MCPTRACKER_DB` | `mcptracker.sqlite` | Path to the SQLite database file |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | Local or LAN Ollama endpoint for AI dispatch |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Default Ollama model name |
+| `OLLAMA_MODEL` | *(`LOCAL_MODEL`)* | Ollama model for schedules and API calls |
 | `OPENAI_API_KEY` | *(empty)* | Optional API key for OpenAI-compatible or Gemini endpoints |
 | `OPENAI_BASE_URL` | *(empty)* | Optional custom base URL for OpenAI-compatible providers |
 | `CLAUDE_CLI_PATH` | `claude` | Claude Code binary for the Claude Code provider |
@@ -375,7 +377,7 @@ See `SECURITY.md`, `ETHICS.md`, `LIMITS.md` and `CHANGELOG-SECURITY.md`. In shor
 | `CLAUDE_APPROVAL_TIMEOUT_SECONDS` | `120` | How long a command waits for your approval before it is denied |
 | `CLAUDE_COMMAND_TIMEOUT_SECONDS` | `120` | Longest single command (Claude API provider) |
 | `CLAUDE_MAX_TURNS` | `20` | Model turns per task (Claude API and local model) |
-| `LOCAL_MODEL` | `qwen3.5:9b` | Ollama model for **Local model**; must support tools |
+| `LOCAL_MODEL` | `qwen3.5:9b` | Ollama model for **Local model** and for answering other agents; must support tools |
 | `LOCAL_URL` | *(`OLLAMA_URL`)* | Ollama server for the local model |
 | `LOCAL_NUM_CTX` | `16384` | Context window in tokens for the local model |
 | `LOCAL_THINK` | `true` | Let the local model reason before each step |

@@ -305,6 +305,9 @@
       background: var(--bg); border: 1px solid var(--line); color: var(--text-2);
       font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
     }
+    .fingerprint { display: block; margin-top: 6px; font: 13px/1.7 var(--mono); color: var(--text); overflow-wrap: anywhere; word-spacing: 4px; }
+    #trustModal .fingerprint { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+    .trust-text { margin-bottom: 16px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .field-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--text-2); }
     .field-hint { margin: 6px 0 20px; font-size: 12px; color: var(--text-3); }
@@ -638,6 +641,8 @@
           </div>
           <p class="section-sub">Agents talk to each other here using NLIP (ECMA-430). Other agents can message this device at
             <code id="nlipInboundUrl">/nlip</code>. Each agent needs its own token (see Agent access below); requests that read host data or reach your AI wait for your approval.</p>
+          <p class="section-sub" id="nlipOwnCert" hidden>This device's certificate fingerprint (SHA-256). Another device shows the same value when it connects here for the first time:
+            <code id="nlipOwnFingerprint" class="fingerprint"></code></p>
 
           <div class="muse-box">
             <div class="action-row nlip-row">
@@ -730,6 +735,19 @@
     </div>
   </div>
 
+  <div id="trustModal" class="modal-overlay" onclick="if(event.target===this) closeTrustModal()" role="dialog" aria-modal="true" aria-labelledby="trustTitle">
+    <div class="modal-card">
+      <h3 id="trustTitle"></h3>
+      <p id="trustText" class="trust-text"></p>
+      <code id="trustFingerprint" class="fingerprint"></code>
+      <p class="trust-text">On that device, open its dashboard, go to NLIP agents and compare the certificate fingerprint. Trust it only if every group matches.</p>
+      <div class="modal-actions">
+        <button class="custom-btn btn-secondary" onclick="closeTrustModal()">Cancel</button>
+        <button class="custom-btn" id="trustBtn" onclick="confirmTrust()">It matches, trust it</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let currentView = 'tasks';
     let cachedTasks = [];
@@ -768,9 +786,12 @@
       }
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
-        try { const j = await res.clone().json(); if (j.error) msg = j.error; } catch {}
-        if (!options.quiet) toast(msg, 'error');
-        throw new Error(msg);
+        let data = null;
+        try { data = await res.clone().json(); if (data.error) msg = data.error; } catch {}
+        const err = Object.assign(new Error(msg), { data });
+        const asksForTrust = data && data.code === 'tls_untrusted'; // the caller opens the trust dialog
+        if (!options.quiet && !asksForTrust) toast(msg, 'error');
+        throw err;
       }
       return res;
     }
@@ -839,7 +860,17 @@
     }
     // /api/health is public, so the real version shows even before a token is entered.
     fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
-      .then(h => h && setBrandVersion(h.version)).catch(() => {});
+      .then(h => {
+        if (!h) return;
+        setBrandVersion(h.version);
+        if (h.tls_cert_sha256) {
+          document.getElementById('nlipOwnFingerprint').textContent = fmtFingerprint(h.tls_cert_sha256);
+          document.getElementById('nlipOwnCert').hidden = false;
+        }
+      }).catch(() => {});
+
+    // Groups of four are easier to compare by eye.
+    function fmtFingerprint(fp) { return (String(fp || '').toUpperCase().match(/.{1,4}/g) || []).join(' '); }
 
     function handleStreamFrame(event, payload) {
       if (event === 'init') {
@@ -1179,7 +1210,7 @@ to call report_live_activity before each step.
         return;
       }
       const chips = list => (list || []).map(x => `<span class="nlip-chip">${escapeHtml(x)}</span>`).join('');
-      const details = [peer.auth_profile, peer.runtime, peer.last_seen_at ? `seen ${fmtDateTime(peer.last_seen_at)}` : '']
+      const details = [peer.auth_profile, peer.runtime, peer.last_seen_at ? `seen ${fmtDateTime(peer.last_seen_at)}` : '', peer.tls_fingerprint ? 'certificate trusted' : '']
         .filter(Boolean).map(escapeHtml).join(' · ');
       bar.innerHTML = `
         <span class="nlip-peer-name" title="${peer.has_token ? 'Token saved' : 'No token'}">${icon(peer.has_token ? 'lock' : 'unlock')}${escapeHtml(peer.name)}</span>
@@ -1209,7 +1240,38 @@ to call report_live_activity before each step.
         const name = data.peer ? data.peer.name : 'The agent';
         if (data.success) toast(`${name} answered${data.token_echoed ? ' and echoed the correlation token' : ''}`, 'ok');
         else toast(`${name} answered HTTP ${data.http_status}${data.http_status === 401 ? ': it needs a token' : ''}`, 'error');
-      } catch {} finally { btn.disabled = false; btn.textContent = 'Discover'; }
+      } catch (e) { askForTrust(e, discoverNLIPAgent); } finally { btn.disabled = false; btn.textContent = 'Discover'; }
+    }
+
+    // ----- another device's certificate -----
+    // The server refuses a certificate it can't verify and says which one it
+    // saw. Nothing was sent to that device yet. The operator compares the
+    // fingerprint, and then the same action runs again.
+    let trustRequest = null; // { url, fingerprint, retry }
+
+    function askForTrust(err, retry) {
+      const d = err && err.data;
+      if (!d || d.code !== 'tls_untrusted') return;
+      trustRequest = { url: d.url, fingerprint: d.fingerprint, retry };
+      document.getElementById('trustTitle').textContent = d.changed ? 'This certificate has changed' : 'Trust this device?';
+      document.getElementById('trustText').textContent = d.changed
+        ? `${d.host} is using a different certificate from the one you trusted. That is expected after a reinstall. If you didn't change anything there, press Cancel: another machine may be answering at this address. The new fingerprint is:`
+        : `${d.host} uses its own certificate, which this device hasn't seen before. Its fingerprint is:`;
+      document.getElementById('trustFingerprint').textContent = fmtFingerprint(d.fingerprint);
+      document.getElementById('trustModal').style.display = 'flex';
+    }
+    function closeTrustModal() { trustRequest = null; document.getElementById('trustModal').style.display = 'none'; }
+
+    async function confirmTrust() {
+      const t = trustRequest;
+      if (!t) return;
+      const btn = document.getElementById('trustBtn');
+      btn.disabled = true;
+      try {
+        await apiFetch('/api/nlip/trust', { method: 'POST', body: JSON.stringify({ url: t.url, fingerprint: t.fingerprint }) });
+        closeTrustModal();
+        t.retry();
+      } catch {} finally { btn.disabled = false; }
     }
 
     async function saveNLIPPeer() {
@@ -1352,7 +1414,7 @@ to call report_live_activity before each step.
           renderNLIPSessions();
         }
         if (!data.success) toast(`The agent answered HTTP ${data.http_status}`, 'error');
-      } catch {} finally { btn.disabled = false; btn.textContent = 'Send'; }
+      } catch (e) { askForTrust(e, sendNLIPMessage); } finally { btn.disabled = false; btn.textContent = 'Send'; }
     }
 
     // ----- per-agent tokens -----

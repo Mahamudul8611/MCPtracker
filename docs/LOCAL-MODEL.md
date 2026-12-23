@@ -44,11 +44,13 @@ They differ from **Local model** like this:
 |---|---|---|
 | What you get | One written reply | A finished task: it runs commands and reports the result |
 | Runs commands | Never | Yes, after you approve each one |
-| Model setting | `OLLAMA_MODEL` (default `llama3.2:3b`) | `LOCAL_MODEL` (default `qwen3.5:9b`) |
+| Model setting | `OLLAMA_MODEL` (default: same as `LOCAL_MODEL`) | `LOCAL_MODEL` (default `qwen3.5:9b`) |
 | Model must support tools | No | Yes |
 | Phrases such as "check disk" | Answered by built-in checks | Go to the model like any task |
 | If Ollama is down | Falls back to an offline answer | Stops with steps to fix it |
 | Time limit | `AI_TIMEOUT_MS` (60 s) per request | `CLAUDE_TIMEOUT_MINUTES` (15 min) per task |
+
+Messages from **other agents** (NLIP) use the same model as **Local model** (`LOCAL_MODEL`), so one download serves both. They only get a written answer: they have no tools and can't run commands on this device. They may take up to 3 minutes, or `AI_TIMEOUT_MS` if that is longer.
 
 The result line under an answer shows which one ran: `local-agent` for **Local model**, and `ollama`, `intent` or `offline-fallback` for the answer-only path.
 
