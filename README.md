@@ -315,6 +315,10 @@ In the dashboard, pick **Local model** and **This device**, then dispatch a task
 
 A 9B model is good at clear, step-by-step device tasks (check this, find that, restart a service, tidy a folder). For long, open-ended work it is weaker than Claude, so keep tasks concrete.
 
+### 8. Connect two devices
+
+Two devices that run MCPTRACKER, such as a Windows PC and a Raspberry Pi, can send each other messages and requests. Follow the step by step guide, with pictures and fixes for common errors: **[docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md)**.
+
 ---
 
 ## Cross-Framework NLIP Demo Walkthrough
@@ -471,6 +475,10 @@ The generated token belongs to the folder it was created in (next to the databas
 4. Claude Desktop: update `MCPTRACKER_TOKEN` in `claude_desktop_config.json` and restart it.
 
 To stop this happening, set a fixed `MCPTRACKER_TOKEN` in `.env`, or always run from the same folder.
+
+### Two devices won't connect (401, 400, Offline, connection refused)
+
+Create the token on the device you are sending **to**, use that device's IP address instead of `localhost`, and match its `http` or `https`. Every error message is explained in [docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md#fix-a-problem).
 
 ### The version label shows "…"
 
