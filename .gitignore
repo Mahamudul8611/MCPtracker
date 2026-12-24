@@ -17,3 +17,11 @@ mcptracker
 mcptracker.token
 mcptracker-tls.crt
 mcptracker-tls.key
+# LaTeX build files
+docs/presentation/*.aux
+docs/presentation/*.log
+docs/presentation/*.nav
+docs/presentation/*.out
+docs/presentation/*.snm
+docs/presentation/*.toc
+docs/presentation/*.vrb
