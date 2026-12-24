@@ -490,6 +490,12 @@ The label next to the MCPTRACKER name fills in from the server (`/api/health`) a
 
 Run `ollama list`. If the command is missing, install Ollama (section 7). If `qwen3.5:9b` is not listed, run `ollama pull qwen3.5:9b`. If Ollama runs on another machine or port, set `LOCAL_URL`. If `ollama ps` shows `100% CPU`, the NVIDIA driver is not in use: check `nvidia-smi`, then restart Ollama. If a task times out, raise `CLAUDE_TIMEOUT_MINUTES` or use `LOCAL_MODEL=qwen3.5:4b`.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md). For accessibility, see [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
+---
+
 ## License
 
 Developed by **Mahamudul Shiraj** for the **NDSS SafeOSE '27 Hackathon (Track 01 — Universal Agent Client)**.

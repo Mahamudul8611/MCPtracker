@@ -1,0 +1,23 @@
+name: Accessibility barrier
+description: Something is hard or impossible to use
+labels: [accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Share only what you are comfortable with. Known limitations are listed in ACCESSIBILITY.md.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What were you trying to do, and what got in the way?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, operating system and assistive technology (optional)
+      placeholder: Firefox on Windows with NVDA
+  - type: input
+    id: version
+    attributes:
+      label: MCPTRACKER version (optional)
+      placeholder: 4.5.3
