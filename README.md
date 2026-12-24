@@ -27,6 +27,8 @@
 
 Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enables operators to discover arbitrary NLIP-compliant agents across languages and runtimes, inspect their authentication posture and advertised capabilities, maintain stateful multi-turn sessions with mandatory correlation token echoing, exchange multimodal payloads (`text`, `structured`, `binary`, `location`), and enforce human-in-the-loop **SafeOSE Consent Gates** before external agents can inspect or control host infrastructure.
 
+**Presenting MCPTRACKER?** A 34-slide deck is in [docs/presentation](docs/presentation/mcptracker-presentation.pdf), with its LaTeX source.
+
 ---
 
 ## Key Capabilities
@@ -128,6 +130,7 @@ mcptracker/
 ├── local_agent.go          # Local open model (Ollama) that runs tasks with the same approval flow
 ├── docs/LOCAL-MODEL.md     # Local model guide
 ├── docs/CONNECT-DEVICES.md # Connect two devices, and update them
+├── docs/presentation/      # Slide deck (LaTeX Beamer source + PDF)
 ├── infra.go                # KVM, VirtualBox, VMware, Docker, and Kubernetes integrations
 ├── scheduler.go            # Cron job runner & reminder notifier
 ├── store.go                # SQLite persistence layer

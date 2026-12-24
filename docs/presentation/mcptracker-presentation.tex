@@ -1,0 +1,641 @@
+% MCPTracker presentation
+% Compile from this folder with:  xelatex mcptracker-presentation.tex   (run twice)
+% Two images come from ../images/connect/.
+% Needs the Inter and JetBrains Mono fonts. Without them, change the
+% \setsansfont and \setmonofont lines below to fonts you have.
+\documentclass[aspectratio=169,9pt]{beamer}
+
+\usepackage{fontspec}
+\setsansfont{Inter}[BoldFont={Inter SemiBold}]
+\setmonofont{JetBrains Mono}[Scale=0.88]
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,fit,backgrounds}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+
+% ---------- Colours (match the dashboard) ----------
+\definecolor{bg}{HTML}{0F1012}
+\definecolor{panel}{HTML}{17181B}
+\definecolor{line}{HTML}{2A2C31}
+\definecolor{cfg}{HTML}{ECEDF0}
+\definecolor{muted}{HTML}{9A9CA3}
+\definecolor{dim}{HTML}{5D6068}
+\definecolor{green}{HTML}{4FB27E}
+\definecolor{blue}{HTML}{62A8D8}
+\definecolor{amber}{HTML}{D2A24C}
+\definecolor{red}{HTML}{D86262}
+\definecolor{amberbg}{HTML}{2A2213}
+
+% ---------- Theme ----------
+\setbeamercolor{background canvas}{bg=bg}
+\setbeamercolor{normal text}{fg=cfg,bg=bg}
+\setbeamercolor{frametitle}{fg=cfg,bg=bg}
+\setbeamercolor{structure}{fg=green}
+\setbeamercolor{itemize item}{fg=green}
+\setbeamercolor{itemize subitem}{fg=muted}
+\setbeamercolor{enumerate item}{fg=green}
+\setbeamercolor{block title}{fg=cfg,bg=panel}
+\setbeamercolor{block body}{fg=muted,bg=panel}
+\setbeamercolor{section in toc}{fg=cfg}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{normal text}{size=\normalsize}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\raisebox{0.15ex}{\color{green}\rule{0.45em}{0.45em}}}
+\setbeamertemplate{itemize subitem}{\color{muted}--}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setlength{\leftmargini}{1.1em}
+
+\newcommand{\kicker}{}
+\setbeamertemplate{frametitle}{%
+  \vspace*{3mm}%
+  \ifx\kicker\empty\else{\ttfamily\scriptsize\color{green}\MakeUppercase{\kicker}}\par\vspace{1.2mm}\fi
+  {\usebeamerfont{frametitle}\color{cfg}\insertframetitle}\par\vspace{1mm}%
+}
+\setbeamertemplate{footline}{%
+  \hbox to \paperwidth{\hspace{9mm}{\ttfamily\tiny\color{dim}MCPTracker v4.5.3}\hfill{\ttfamily\tiny\color{dim}\insertframenumber}\hspace{9mm}}\vspace{3.5mm}}
+
+% Section divider slides
+\AtBeginSection[]{%
+  \begingroup
+  \setbeamertemplate{footline}{}
+  \begin{frame}[plain]
+    \vfill
+    {\ttfamily\small\color{green}PART \thesection}\par\vspace{2mm}
+    {\fontsize{30}{36}\selectfont\bfseries\color{cfg}\insertsection}\par\vspace{3mm}
+    {\color{muted}\large\sectionsub}
+    \vfill
+  \end{frame}
+  \endgroup}
+\newcommand{\sectionsub}{}
+
+% ---------- Helpers ----------
+\newcommand{\muted}[1]{{\color{muted}#1}}
+\newcommand{\code}[1]{{\ttfamily\color{cfg}#1}}
+\newcommand{\chip}[1]{\tikz[baseline=(c.base)]\node[fill=panel,draw=line,rounded corners=2pt,inner sep=2.2pt,font=\ttfamily\tiny,text=cfg](c){#1};}
+\newcommand{\dotc}[1]{\tikz[baseline=-0.6ex]\fill[#1] (0,0) circle (0.65ex);}
+
+% A card: \card{width}{border colour}{title}{body}
+\newcommand{\card}[4]{%
+  \begin{tikzpicture}
+    \node[fill=panel,draw=#2,rounded corners=5pt,inner xsep=3.2mm,inner ysep=3mm,text width=#1-6.4mm,align=left] {%
+      {\bfseries\color{cfg}#3}\par\vspace{1.2mm}{\footnotesize\color{muted}#4}};
+  \end{tikzpicture}}
+
+\tikzset{
+  box/.style={fill=panel,draw=line,rounded corners=5pt,align=center,text=cfg,inner sep=2.5mm,font=\small},
+  gbox/.style={box,draw=green},
+  abox/.style={box,fill=amberbg,draw=amber},
+  bbox/.style={box,draw=blue},
+  rbox/.style={box,draw=red},
+  arr/.style={-{Stealth[length=2.6mm]},line width=1.1pt,color=muted},
+  garr/.style={arr,color=green},
+  note/.style={font=\scriptsize,text=muted,align=center},
+}
+
+\title{MCPTracker}
+\author{Mahamudul Shiraj}
+
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \sloppy
+\begin{document}
+
+% ================= TITLE =================
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[green,opacity=0.10] ([xshift=-25mm,yshift=-10mm]current page.north east) circle (55mm);
+    \fill[blue,opacity=0.07] ([xshift=10mm,yshift=5mm]current page.south west) circle (45mm);
+  \end{tikzpicture}
+  \vspace*{6mm}
+  {\ttfamily\small\color{green}MCPTRACKER v4.5.3}\par\vspace{4mm}
+  {\fontsize{24}{30}\selectfont\bfseries A control center for the AI agents\\ working on your machines\par}
+  \vspace{5mm}
+  {\large\color{muted}Self-hosted. One file. You see every step,\\ and every sensitive action waits for you.\par}
+  \vspace{10mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.4\textwidth}{\bfseries Mahamudul Shiraj}\\{\small\color{muted}Seneca Polytechnic, Toronto}
+    \column{0.6\textwidth}{\bfseries\ttfamily github.com/Mahamudul8611/MCPtracker}\\{\small\color{muted}Open source, written in Go}
+  \end{columns}
+\end{frame}}
+
+% ================= AGENDA =================
+\renewcommand{\kicker}{Today}
+\begin{frame}{What we'll cover}
+  \vspace{4mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{enumerate}\setlength\itemsep{3.5mm}
+      \item What MCPTracker is, and why it exists
+      \item How it compares with Meta Muse
+      \item The architecture, explained simply
+    \end{enumerate}
+    \column{0.5\textwidth}
+    \begin{enumerate}\setcounter{enumi}{3}\setlength\itemsep{3.5mm}
+      \item Every feature, one by one
+      \item Connecting many devices together
+      \item Where it's going next
+    \end{enumerate}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{The purpose, in one minute}
+\section{What is MCPTracker?}
+% =====================================================================
+
+\renewcommand{\kicker}{What it is}
+\begin{frame}{MCPTracker in one sentence}
+  \vspace{3mm}
+  {\Large A program you run on your own computer that lets AI helpers do real work on it, while you \textcolor{green}{watch every step} and \textcolor{amber}{approve anything risky}.\par}
+  \vspace{7mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{line}{It's a dashboard}{Open it in any browser, on your PC or your phone. It shows what every AI is doing right now.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{It's a gatekeeper}{Nothing touches your files, commands, VMs or containers until you press Approve.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{It's a translator}{AI agents built by different people, in different languages, can talk through one open standard.}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Why it exists}
+\begin{frame}{The problem: AI agents can act on our computers now}
+  \vspace{3mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{blue}{\dotc{blue}\ They can't talk}{Every agent speaks its own language. A Python agent, a TypeScript agent and a local model can't find each other or work together.}
+    \column{0.31\textwidth}\card{\linewidth}{red}{\dotc{red}\ Nobody asks first}{When one agent asks another to read your VMs or files, nothing checks with the owner. A tricked agent becomes a real action.}
+    \column{0.31\textwidth}\card{\linewidth}{amber}{\dotc{amber}\ You can't see them}{The work happens in a terminal or a cloud you aren't watching. You find out what happened only when it's done.}
+  \end{columns}
+  \vspace{6mm}
+  \begin{center}\large MCPTracker's purpose: \textbf{make AI agents visible, connected and under your control}, on hardware you own.\end{center}
+\end{frame}
+
+\renewcommand{\kicker}{What you can do with it}
+\begin{frame}{A few real uses}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \card{\linewidth}{line}{``Clean up my Downloads folder''}{Type it in the dashboard. A local AI plans the commands, you approve each one, and the live feed shows its progress.}\par\vspace{3mm}
+    \card{\linewidth}{line}{Check your home server from the couch}{Open the dashboard on your phone. CPU, memory, temperature, containers and VMs, all live.}
+    \column{0.48\textwidth}
+    \card{\linewidth}{line}{Let Claude Code report what it's doing}{Connect your coding assistant through MCP. Its steps and progress bars appear in the feed.}\par\vspace{3mm}
+    \card{\linewidth}{line}{Your PC asks your Raspberry Pi}{``Show system status'' answers at once. ``List Docker containers'' waits until someone at the Pi approves.}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{The product}
+\begin{frame}{One dashboard: live activity, AI dispatch, tasks}
+  \vspace{1mm}
+  \begin{center}
+    \tikz\node[draw=line,rounded corners=4pt,inner sep=0pt,line width=0.8pt]{\includegraphics[height=0.66\textheight]{img/demo.png}};\\[1mm]
+    {\scriptsize\color{dim}Real screenshot, built-in demo run}
+  \end{center}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{Two ways to let an AI work for you}
+\section{MCPTracker vs.\ Meta Muse}
+% =====================================================================
+
+\renewcommand{\kicker}{What Meta Muse is}
+\begin{frame}{Meta Muse: an AI agent with its own computer in Meta's cloud}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+    \small
+    \begin{itemize}\setlength\itemsep{1.2mm}
+      \item Personal AI agent from \textbf{Meta}, launched \textbf{8 Sep 2026}.
+      \item Runs on a \textbf{virtual machine in Meta's cloud}, with its own browser. Keeps going after you close the app.
+      \item Works \textbf{out of sight by default}. You can open its browser to watch, take over, or stop it.
+      \item Asks before writes and important reads by default.
+      \item Free tier; \$20 or \$100 a month. US and Canada, 18+.
+    \end{itemize}
+    \column{0.40\textwidth}
+    \begin{tikzpicture}[node distance=6mm]
+      \node[box,minimum width=46mm](you){You\\\scriptsize\color{muted}phone, web, WhatsApp, Mac app};
+      \node[box,draw=blue,minimum width=46mm,below=of you](vm){Meta's cloud VM\\\scriptsize\color{muted}agent + browser + your data};
+      \node[box,minimum width=46mm,below=of vm](web){Websites and connectors\\\scriptsize\color{muted}Gmail, Slack, Zoom, \dots};
+      \draw[arr](you)--node[right,note]{a goal}(vm);
+      \draw[arr](vm)--(web);
+    \end{tikzpicture}
+  \end{columns}
+  \vfill
+  {\tiny\color{dim}Sources: datacamp.com/tutorial/meta-muse-tutorial; palmercjones.com/writing/what-is-meta-muse (both read 24 Dec 2026). Features may change.}
+\end{frame}
+
+\renewcommand{\kicker}{Side by side}
+\begin{frame}{Same idea, opposite places}
+  \vspace{-1mm}
+  \renewcommand{\arraystretch}{1.12}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\bfseries\color{cfg}}p{0.17\textwidth} >{\raggedright\arraybackslash\color{muted}}X >{\raggedright\arraybackslash\color{cfg}}X}
+    \toprule
+    & \textbf{\color{blue}Meta Muse} & \textbf{\color{green}MCPTracker} \\
+    \midrule
+    Where work runs & Meta's cloud computer (the Mac app can also read your files) & Your own PC, server or Raspberry Pi \\
+    Who holds the data & Meta & You. With a local model, nothing leaves your network \\
+    Seeing the work & Works out of sight unless you open the browser window & Every step streams to the live feed, with a progress bar, by default \\
+    Asking permission & Before writes and important reads; ``Always allow'' available & Every command, file edit and host read; no answer in 45\,s means no \\
+    Record kept & Activity log & Signed, tamper-evident audit log \\
+    AI models & Meta's Muse Spark & Local model (Qwen on Ollama), Claude Code, Claude API \\
+    Servers and VMs & Not its job & Built in: KVM, VirtualBox, VMware, Docker, Kubernetes \\
+    Cost & Free tier, then \$20 or \$100 a month & Free and open source \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\renewcommand{\kicker}{The key difference}
+\begin{frame}{``Tell me when you're done'' vs.\ ``show me as you go''}
+  \vspace{0mm}
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    % Muse row
+    \node[anchor=west,font=\bfseries\small,text=blue] at (0,30) {A cloud agent, by default};
+    \draw[line width=5pt,color=line,line cap=round] (0,22)--(138,22);
+    \node[box,font=\scriptsize,inner sep=1.5mm] at (6,22) {Goal};
+    \node[note] at (70,16) {working out of sight \dots};
+    \node[box,draw=blue,font=\scriptsize,inner sep=1.5mm] at (134,22) {Result};
+    % MCPTracker row
+    \node[anchor=west,font=\bfseries\small,text=green] at (0,6) {MCPTracker};
+    \draw[line width=5pt,color=green!35!bg,line cap=round] (0,-2)--(138,-2);
+    \node[box,font=\scriptsize,inner sep=1.5mm] at (6,-2) {Task};
+    \foreach \x/\t in {30/{15\%},52/{45\%},96/{78\%}} {\fill[green] (\x,-2) circle (1.6); \node[note] at (\x,-8) {step \t};}
+    \node[abox,font=\scriptsize,inner sep=1.5mm] at (74,-2) {Approve?};
+    \node[gbox,font=\scriptsize,inner sep=1.5mm] at (134,-2) {Done};
+  \end{tikzpicture}
+  \vspace{0mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}\card{\linewidth}{line}{Where Muse is stronger}{Polished phone app, web browsing, ready-made connectors, and it keeps going when your computer is off.}
+    \column{0.48\textwidth}\card{\linewidth}{green}{Where MCPTracker is stronger}{Runs on your own machines, shows every step live, asks before every action, and can control servers, VMs and containers.}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{So simple a child could follow it}
+\section{How it works}
+% =====================================================================
+
+\renewcommand{\kicker}{The simple version}
+\begin{frame}{Think of your computer as a house}
+  \vspace{1mm}
+  \begin{center}
+  \begin{tikzpicture}[x=0.95mm,y=0.9mm]
+    % house
+    \fill[panel] (40,0) rectangle (110,38);
+    \draw[line,line width=1pt] (40,0) rectangle (110,38);
+    \fill[panel,draw=green,line width=1.2pt] (36,38)--(75,58)--(114,38)--cycle;
+    \node[font=\ttfamily\scriptsize,text=green] at (75,45) {YOUR COMPUTER};
+    \node[gbox,font=\scriptsize,text width=24mm] at (58,26) {\textbf{Control room}\\\color{muted}the dashboard};
+    \node[box,font=\scriptsize,text width=24mm] at (92,26) {\textbf{Notebook}\\\color{muted}writes down everything};
+    \node[box,font=\scriptsize,text width=24mm] at (58,9) {\textbf{Helpers}\\\color{muted}AI models};
+    \node[box,font=\scriptsize,text width=24mm] at (92,9) {\textbf{Rooms}\\\color{muted}files, VMs, containers};
+    % door
+    \node[abox,font=\scriptsize,text width=22mm] at (16,14) {\textbf{Guard at the door}\\\color{amber!70!cfg}checks names, asks you};
+    \draw[garr] (28,14)--(40,14);
+    % visitors
+    \node[bbox,font=\scriptsize,text width=24mm] at (-22,26) {\textbf{Visitors}\\\color{muted}other AIs and devices};
+    \node[box,font=\scriptsize,text width=24mm] at (-22,4) {\textbf{You}\\\color{muted}on your phone or laptop};
+    \draw[arr] (-8,24)--(4,17);
+    \draw[arr] (-8,6)--(4,11);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{1mm}
+  \centering\muted{Visitors knock. The guard checks their name tag, and asks you before letting them into a room.}
+\end{frame}
+
+\renewcommand{\kicker}{The simple version}
+\begin{frame}{The six parts, in plain words}
+  \vspace{1mm}
+  \renewcommand{\arraystretch}{1.28}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{>{\bfseries\color{cfg}}p{0.2\textwidth} >{\color{muted}}X >{\ttfamily\scriptsize\color{dim}}p{0.25\textwidth}}
+    \toprule
+    Part & What it does, like you're five & Real name \\
+    \midrule
+    Control room & A big screen that shows what every helper is doing, right now & Web dashboard, live feed (SSE) \\
+    Name tags & Every visitor gets its own pass. Take one pass away and only that visitor is locked out & Per-agent tokens, TLS \\
+    Guard & Before a visitor touches anything, the guard asks you. No answer in 45 seconds means no & Consent gate, policy engine \\
+    Helpers & AIs that do jobs for you. Each command they want to run needs your OK & AI dispatch: local model, Claude \\
+    Common language & A shared way for helpers from different families to talk & NLIP (ECMA-430/431), MCP \\
+    Notebook & Writes down every decision in ink, so pages can't be secretly changed & Signed audit log, SQLite \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\renewcommand{\kicker}{The simple version}
+\begin{frame}{The journey of one request}
+  \vspace{6mm}
+  \begin{center}
+  \begin{tikzpicture}[node distance=5mm and 4mm,every node/.style={font=\footnotesize}]
+    \node[bbox,text width=19mm](a){\textbf{1. Knock}\\\scriptsize\color{muted}``List my containers''};
+    \node[box,text width=19mm,right=of a](b){\textbf{2. Name tag}\\\scriptsize\color{muted}valid pass? not too many knocks?};
+    \node[box,text width=19mm,right=of b](c){\textbf{3. Rules}\\\scriptsize\color{muted}allowed, ask, or never?};
+    \node[abox,text width=19mm,right=of c](d){\textbf{4. Ask you}\\\scriptsize\color{amber!70!cfg}card on your screen, 45\,s};
+    \node[gbox,text width=19mm,right=of d,yshift=9mm](e){\textbf{Yes}\\\scriptsize\color{muted}it runs, answer sent back};
+    \node[rbox,text width=19mm,right=of d,yshift=-9mm](f){\textbf{No / silence}\\\scriptsize\color{muted}refused (HTTP 403)};
+    \draw[arr](a)--(b); \draw[arr](b)--(c); \draw[arr](c)--(d);
+    \draw[garr](d.east)--(e.west); \draw[arr,color=red](d.east)--(f.west);
+    \node[note,below=7mm of c,text width=80mm](n){Either way, the notebook writes it down.};
+    \draw[arr,dashed,color=dim](d.south)|-(n.east);
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\renewcommand{\kicker}{The engineer's version}
+\begin{frame}{Architecture: one Go program between every agent and your machine}
+  \vspace{2mm}
+  \begin{center}
+  \begin{tikzpicture}[x=0.86mm,y=0.86mm,every node/.style={font=\scriptsize}]
+    % left
+    \node[box,text width=34mm,align=left] (u) at (0,40) {\textbf{You, in a browser}\\\color{muted}dashboard, approvals, live feed};
+    \node[box,text width=34mm,align=left] (m) at (0,20) {\textbf{MCP clients}\\\color{muted}Claude Code, Cursor, VS Code, Gemini CLI};
+    \node[box,text width=34mm,align=left] (n) at (0,0) {\textbf{Other NLIP agents}\\\color{muted}other MCPTrackers, Go, Python, Bun};
+    % center
+    \node[box,text width=56mm,align=left] (t) at (68,44) {\textbf{Tokens, TLS, rate limits}\quad\color{muted}who is calling?};
+    \node[abox,text width=56mm,align=left] (g) at (68,31) {\textbf{Consent gate}\quad\color{amber!70!cfg}allow, ask or deny};
+    \node[box,text width=25mm,align=left] (d) at (52.5,17) {\textbf{AI dispatch}\\\color{muted}local, Claude};
+    \node[box,text width=25mm,align=left] (o) at (83.5,17) {\textbf{Ops suite}\\\color{muted}tasks, cron, ping};
+    \node[box,text width=56mm,align=left] (a) at (68,3) {\textbf{Signed audit log}\quad\color{muted}in SQLite};
+    \begin{scope}[on background layer]
+      \node[fit=(t)(g)(d)(o)(a),draw=green,fill=green!6!bg,rounded corners=7pt,inner sep=3.5mm,label={[font=\ttfamily\tiny,text=green,anchor=south west]north west:MCPTRACKER, ONE BINARY, PORT 3000}] (core) {};
+    \end{scope}
+    % right
+    \node[box,text width=25mm,align=left] (h) at (131,22) {\textbf{Your machine}\\\color{muted}shell commands\\KVM, VirtualBox, VMware\\Docker, Kubernetes\\CPU, RAM, temperature};
+    \draw[arr](u.east)--++(9,0)|-(t.west);
+    \draw[arr](m.east)--++(9,0)|-(t.west);
+    \draw[arr](n.east)--++(9,0)|-(t.west);
+    \draw[arr](core.east|-h)--(h.west);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-1mm}
+  {\scriptsize\color{muted}About 10,000 lines of Go plus one HTML file. The web page is built into the program, so it needs no internet and no CDN.}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{Everything it can do}
+\section{Features}
+% =====================================================================
+
+\renewcommand{\kicker}{Feature 1}
+\begin{frame}{Live activity feed}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\setlength\itemsep{2.5mm}
+      \item Every step an AI takes shows up the moment it happens, with time, agent name and progress.
+      \item A big progress bar for the current task, and a chip for each active agent.
+      \item Works for local AI, Claude, MCP clients and agents on other devices.
+      \item Scripts can post steps too, through a simple webhook.
+    \end{itemize}
+    \column{0.55\textwidth}
+    \tikz\node[draw=line,rounded corners=3pt,inner sep=0pt]{\includegraphics[width=\linewidth]{img/demo.png}};
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 2}
+\begin{frame}{AI dispatch: type a task, approve each command}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{green}{\dotc{green}\ Local model}{Qwen 3.5 9B on Ollama by default. Tested on a laptop RTX 4050 with 6 GB. Prompts and files never leave your network.}
+    \column{0.31\textwidth}\card{\linewidth}{blue}{\dotc{blue}\ Claude Code}{Uses your signed-in Claude Code. Every shell command, file edit and web fetch goes to an approval card first. No API key needed.}
+    \column{0.31\textwidth}\card{\linewidth}{amber}{\dotc{amber}\ Claude API}{Anthropic's API with a run-command tool. Same approval cards, same audit log. For the hardest tasks.}
+  \end{columns}
+  \vspace{5mm}
+  \card{\textwidth}{line}{Safety rules for every provider}{Tasks come only from you on the dashboard, never from other agents or other devices. MCPTracker removes its own token and API keys from the AI's environment. If anything fails, the command doesn't run.}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 3}
+\begin{frame}{Consent gate: nothing touches the host until you say yes}
+  \vspace{1mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{itemize}\setlength\itemsep{2.2mm}
+      \item A card appears on the dashboard with who is asking, from which address, and what they want.
+      \item 45-second countdown. No answer means \textbf{no}.
+      \item Each action (status, containers, pods, VMs, AI chat) is \textcolor{green}{allow}, \textcolor{amber}{ask} or \textcolor{red}{deny}, per agent.
+    \end{itemize}
+    \column{0.46\textwidth}
+    \card{\linewidth}{line}{Three modes}{\textbf{\color{cfg}Ask before host actions} (default): only a plain status check runs unasked.\\[1mm]\textbf{\color{cfg}Ask for every request}: maximum caution.\\[1mm]\textbf{\color{cfg}Approve automatically}: only for agents you fully trust.}
+  \end{columns}
+  \vspace{4mm}
+  \tikz\node[draw=amber,rounded corners=3pt,inner sep=0pt]{\includegraphics[width=\textwidth]{../images/connect/approve-request.png}};\\[0.5mm]
+  {\scriptsize\color{dim}The real approval card, as it appears on the receiving device}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 4}
+\begin{frame}{Universal NLIP browser: talk to any standard agent}
+  \vspace{1mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+    \tikz\node[draw=line,rounded corners=3pt,inner sep=0pt]{\includegraphics[width=\linewidth]{img/nlip.png}};
+    \column{0.40\textwidth}
+    \begin{itemize}\setlength\itemsep{2.2mm}
+      \item \textbf{Discover} like a URL bar: see an agent's login type and what it can do as badges.
+      \item \textbf{Sessions} in tabs. A secret session token must be echoed back each turn, and is checked.
+      \item \textbf{Send} text, JSON, files up to 2 MB, or a GPS location.
+      \item \textbf{Agent access}: create, revoke, restore or delete a token for each agent.
+    \end{itemize}
+  \end{columns}
+  \vfill
+  {\scriptsize\color{dim}NLIP is the Ecma standard for agents talking in natural language: ECMA-430 (messages), ECMA-431 (HTTP), ECMA-432 (WebSocket).}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 5}
+\begin{frame}{MCP bridge: your AI tools plug straight in}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{itemize}\setlength\itemsep{2.5mm}
+      \item \textbf{MCP} is the common plug that coding assistants use to reach outside tools.
+      \item MCPTracker is an MCP server over HTTP at \code{/mcp}, and over stdio with \code{mcptracker bridge}.
+      \item Works with Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and Gemini CLI.
+      \item Any tool can be switched off with \code{MCP\_DISABLED\_TOOLS}.
+    \end{itemize}
+    \column{0.46\textwidth}
+    \card{\linewidth}{line}{The 8 tools an AI gets}{\vspace{1mm}\chip{report\_live\_activity} \chip{get\_device\_telemetry}\\[1.2mm]\chip{list\_virtual\_machines} \chip{list\_containers}\\[1.2mm]\chip{list\_pods} \chip{list\_tasks}\\[1.2mm]\chip{create\_task} \chip{update\_task}}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 6}
+\begin{frame}{Fleet control: machines inside your machine}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.23\textwidth}\card{\linewidth}{line}{Virtual machines}{KVM (virsh), VirtualBox and VMware: list, start, stop.}
+    \column{0.23\textwidth}\card{\linewidth}{line}{Containers}{Docker containers, with state and image.}
+    \column{0.23\textwidth}\card{\linewidth}{line}{Pods}{Kubernetes pods across namespaces.}
+    \column{0.23\textwidth}\card{\linewidth}{line}{Health}{Live CPU, RAM and temperature on Windows, Linux, macOS and Pi.}
+  \end{columns}
+  \vspace{6mm}
+  \card{\textwidth}{amber}{Safe by default}{The installer doesn't add Docker or libvirt rights unless you ask, because those rights are as strong as root. Requests from other agents to read VMs, containers or pods wait for your approval.}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 7}
+\begin{frame}{Operations suite: a to-do app for you and your AIs}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{line}{Tasks and projects}{Pending, in progress, completed. Priorities. AIs can create and update tasks through MCP.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Reminders}{Due times with browser notifications, so nothing slips.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Schedules}{Cron jobs, such as asking the AI for a status report every morning.}
+  \end{columns}
+  \vspace{4mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{line}{Devices}{Ping monitor for every device on your network.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Search}{One search box over tasks, VMs, containers and pods. Press \code{/}.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Stored locally}{Everything lives in one SQLite file next to the program.}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 8}
+\begin{frame}{Security, built to the ECMA-434 agent profile}
+  \vspace{1mm}
+  {\color{muted}An audit found 14 gaps. All were closed in v4.3, each with its own automated test.}\par\vspace{4mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{line}{Identity}{One token per agent, revoked on its own\\Optional Ed25519 signing keys\\A signing key for each device}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Transport}{HTTPS, self-signed or your own cert\\Certificate pinning with fingerprint check\\Origin checks, rate limits per agent}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Accountability}{Signed hash-chain audit log\\Replies filtered for secrets\\Untrusted prompts carry no host data}
+  \end{columns}
+  \vfill
+  {\scriptsize\color{dim}Also checked against the OWASP Top 10 for Agentic Applications (2026). Open risks are listed honestly in LIMITS.md.}
+\end{frame}
+
+\renewcommand{\kicker}{Feature 9}
+\begin{frame}[fragile]{Runs anywhere: download one file and start it}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.23\textwidth}\card{\linewidth}{line}{{\fontsize{24}{26}\selectfont\color{green}1}}{program file, web page built in}
+    \column{0.23\textwidth}\card{\linewidth}{line}{{\fontsize{24}{26}\selectfont\color{blue}7}}{ready builds: Windows, Linux, macOS, Raspberry Pi}
+    \column{0.23\textwidth}\card{\linewidth}{line}{{\fontsize{24}{26}\selectfont\color{amber}16 MB}}{for the whole Linux build}
+    \column{0.23\textwidth}\card{\linewidth}{line}{{\fontsize{24}{26}\selectfont\color{cfg}38}}{automated tests}
+  \end{columns}
+  \vspace{5mm}
+  \begin{tikzpicture}
+    \node[fill=panel,draw=line,rounded corners=5pt,inner sep=4mm,text width=\textwidth-8mm,align=left,font=\ttfamily\small,text=cfg] {%
+      {\color{dim}\$} git clone https://github.com/Mahamudul8611/MCPtracker.git\\
+      {\color{dim}\$} cd MCPtracker \&\& ./mcptracker-linux-amd64\\
+      {\color{green}[mcptracker] v4.5.3 running on http://0.0.0.0:3000}};
+  \end{tikzpicture}\par\vspace{2mm}
+  {\scriptsize\color{muted}To start at boot on Linux or a Pi: \code{sudo sh deploy/install.sh} sets up a service with HTTPS and a fresh token.}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{Your PC, your Pi and your server, working together}
+\section{Many devices, one network}
+% =====================================================================
+
+\renewcommand{\kicker}{Multi-device}
+\begin{frame}{Every device runs its own MCPTracker, and they talk}
+  \vspace{1mm}
+  \begin{center}
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[gbox,text width=32mm] (pc) at (0,30) {\textbf{Windows PC}\\\scriptsize\color{muted}MCPTracker + dashboard};
+    \node[gbox,text width=32mm] (pi) at (80,30) {\textbf{Raspberry Pi}\\\scriptsize\color{muted}MCPTracker + Docker};
+    \node[gbox,text width=32mm] (srv) at (40,0) {\textbf{Linux server}\\\scriptsize\color{muted}MCPTracker + VMs + Ollama};
+    \draw[arr,color=green,shorten <=1mm,shorten >=1mm] ([yshift=2mm]pc.east)--node[above,note]{NLIP request + Pi's token}([yshift=2mm]pi.west);
+    \draw[arr,shorten <=1mm,shorten >=1mm] ([yshift=-2mm]pi.west)--node[below,note]{answer, after approval}([yshift=-2mm]pc.east);
+    \draw[arr,color=blue] (pc.south)--node[left,note,text width=24mm]{asks the server's\\local AI}(srv.west);
+    \draw[arr,color=blue] (pi.south)--node[right,note,text width=22mm]{checks the server's\\status}(srv.east);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{1mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}{\small\bfseries Same language}\\{\scriptsize\color{muted}All speak NLIP over the home or office network.}
+    \column{0.31\textwidth}{\small\bfseries One pass per pair}\\{\scriptsize\color{muted}The receiver makes a token for each sender.}
+    \column{0.31\textwidth}{\small\bfseries The receiver decides}\\{\scriptsize\color{muted}The owner of the device being asked approves.}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Multi-device}
+\begin{frame}{Connecting two devices takes six steps}
+  \vspace{1mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{enumerate}\setlength\itemsep{2mm}
+      \item \textbf{Start} MCPTracker on both devices.
+      \item \textbf{Find the receiver's address}, such as \code{https://192.168.0.103:3000/nlip}.
+      \item \textbf{On the receiver}, create a token for the sender.
+      \item \textbf{On the sender}, enter the address and token, press Discover. For HTTPS, match the certificate fingerprint.
+      \item \textbf{Test}: send ``show system status''.
+      \item \textbf{Approve}: send ``list docker containers'' and press Approve on the receiver.
+    \end{enumerate}
+    \column{0.45\textwidth}
+    \card{\linewidth}{amber}{Three rules that prevent most problems}{\textbf{\color{cfg}1.} The token comes from the \emph{receiver}.\\[1mm]\textbf{\color{cfg}2.} Use the receiver's IP address, never \code{localhost}.\\[1mm]\textbf{\color{cfg}3.} Match \code{http} or \code{https} to the receiver.}
+    \par\vspace{3mm}
+    {\scriptsize\color{muted}Each connection is one way. To ask back, repeat with the roles swapped. Full guide: \code{docs/CONNECT-DEVICES.md}.}
+  \end{columns}
+\end{frame}
+
+\renewcommand{\kicker}{Multi-device}
+\begin{frame}{Connected: the PC asks the Pi, and the Pi answers}
+  \vspace{1mm}
+  \begin{center}
+    \tikz\node[draw=line,rounded corners=3pt,inner sep=0pt]{\includegraphics[height=0.62\textheight]{../images/connect/online-and-reply.png}};\\[1mm]
+    {\scriptsize\color{dim}Real screenshot: the Pi is Online, its certificate is trusted, and it answered with HTTP 200.}
+  \end{center}
+\end{frame}
+
+\renewcommand{\kicker}{Multi-device}
+\begin{frame}{What one device can ask another}
+  \vspace{1mm}
+  \renewcommand{\arraystretch}{1.5}
+  \small
+  \begin{tabularx}{\textwidth}{>{\color{cfg}}X >{\color{muted}}X}
+    \toprule
+    \textbf{The message mentions \dots} & \textbf{What happens on the receiver} \\
+    \midrule
+    status, health, uptime, CPU, memory or disk & \textcolor{green}{Answered at once} with a one-line device summary \\
+    Docker, containers, pods, Kubernetes, VMs & \textcolor{amber}{Waits for Approve}, then lists them \\
+    anything else, like ``hello'' or a question & \textcolor{amber}{Waits for Approve}, then the receiver's local AI answers \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{5mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\card{\linewidth}{line}{Never runs commands}{``sudo system status'' from another device is just text.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{Nothing before trust}{Over HTTPS, not even the token is sent until you trust the certificate.}
+    \column{0.31\textwidth}\card{\linewidth}{line}{One click to cut off}{Revoke a sender's token on the receiver.}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\renewcommand{\sectionsub}{Where it's been, and where it's going}
+\section{Roadmap}
+% =====================================================================
+
+\renewcommand{\kicker}{Journey}
+\begin{frame}{Shipped in small steps, each tested on real hardware}
+  \vspace{3mm}
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \draw[line width=1.4pt,color=line] (0,0)--(140,0);
+    \draw[line width=1.4pt,color=green] (84,0)--(140,0);
+    \foreach \x/\c/\v/\t in {
+      0/dim/v4.2/{NLIP browser, MCP bridge, consent gate, fleet},
+      28/blue/v4.3/{Security: tokens, TLS, signing, audit, policy},
+      56/amber/v4.4/{Claude runs tasks, approval per command},
+      84/green/v4.5/{Local open model; simpler dispatch menu},
+      112/green/v4.5.3/{Revoked tokens can be restored; devices connect over HTTPS}} {
+      \fill[\c] (\x,0) circle (1.8);
+      \node[anchor=north west,font=\ttfamily\small,text=\c] at (\x-1.8,-4) {\v};
+      \node[anchor=north west,text width=25mm,font=\scriptsize,text=muted] at (\x-1.8,-10) {\t};
+    }
+  \end{tikzpicture}
+  \vspace{13mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}\card{\linewidth}{green}{Next}{OAuth 2.1 for the MCP endpoint\\Device agents, so the fleet does more than ping\\HTTPS-only on network addresses}
+    \column{0.48\textwidth}\card{\linewidth}{line}{Honest limits}{A cloud model sees what it reads; only a local model keeps data home\\An MCP client's own tools don't pass through the gate\\An approved command runs with your user's rights}
+  \end{columns}
+\end{frame}
+
+% ================= CLOSE =================
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[green,opacity=0.10] ([yshift=-15mm]current page.south) circle (60mm);
+  \end{tikzpicture}
+  \vfill
+  {\ttfamily\small\color{green}THANK YOU}\par\vspace{4mm}
+  {\fontsize{26}{32}\selectfont\bfseries Let AI do the work.\\\textcolor{green}{Keep your hand on the switch.}\par}
+  \vspace{10mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}{\ttfamily\bfseries github.com/Mahamudul8611/MCPtracker}\\{\small\color{muted}Code, ready builds and guides}
+    \column{0.45\textwidth}{\bfseries Live demo and questions}\\{\small\color{muted}Mahamudul Shiraj}
+  \end{columns}
+  \vfill
+\end{frame}}
+
+\end{document}
