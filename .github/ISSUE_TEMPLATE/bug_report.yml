@@ -1,0 +1,67 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove access tokens, API keys and anything private from text and screenshots.
+        For a security problem, use the private report link on the previous page instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MCPTRACKER version
+      description: Run the binary with `version`, for example `./mcptracker-linux-amd64 version`.
+      placeholder: 4.5.3
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where does MCPTRACKER run?
+      options:
+        - Windows
+        - Linux PC or server
+        - Raspberry Pi
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Prebuilt binary
+        - systemd service (deploy/install.sh)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: AI provider and model, if it matters
+      placeholder: Local model, qwen3.5:9b
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Copy the relevant lines from the terminal or from `journalctl -u mcptracker`. Remove tokens first.
+      render: text

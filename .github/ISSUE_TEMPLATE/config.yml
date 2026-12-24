@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/Mahamudul8611/MCPtracker/security/advisories/new
+    about: Report it privately. Please do not open a public issue.
+  - name: Setup help and troubleshooting
+    url: https://github.com/Mahamudul8611/MCPtracker#troubleshooting
+    about: Fixes for common errors.
