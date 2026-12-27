@@ -169,6 +169,9 @@ func (a *App) Routes() http.Handler {
 	// --- per-agent tokens (G11) ---
 	a.agentTokenRoutes(h)
 
+	// --- chats (v4.6) ---
+	a.chatRoutes(h)
+
 	h("POST /api/mcp/simulate", func(w http.ResponseWriter, r *http.Request) {
 		steps := []struct {
 			delay    time.Duration

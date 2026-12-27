@@ -136,6 +136,10 @@ func OpenStore(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
+	if _, err := db.Exec(chatSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("chat schema: %w", err)
+	}
 	for _, m := range migrations {
 		_, _ = db.Exec(m)
 	}

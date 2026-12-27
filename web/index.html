@@ -370,6 +370,143 @@
     .nlip-attach:hover { color: var(--text); border-color: var(--text-3); }
     .nlip-location { flex: 0 1 220px; height: 28px; margin-left: auto; font-size: 12px; }
 
+    /* ---------- chats ---------- */
+    .content-area.chat-mode { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .chat-mode .consent-dock { flex: none; max-height: 45%; overflow-y: auto; margin: 0; padding: 12px 16px; }
+    #view-chats { --clay: #d97757; --serif: ui-serif, Georgia, Cambria, "Times New Roman", serif; position: relative; max-width: none; }
+    #view-chats.active-view { display: flex; flex: 1; min-height: 0; }
+    .chat-side { width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+    .chat-side-off .chat-side { display: none; }
+    .chat-side-nav { padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 2px; }
+    .chat-side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+    .chat-side-title { margin: 18px 8px 6px; font-size: 12px; font-weight: 400; color: var(--text-3); }
+    .chat-side-empty { padding: 0 8px; font-size: 12px; color: var(--text-3); }
+    .chat-item { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text-2); font-size: 13px; text-align: left; }
+    .chat-item:hover, .chat-item.active { background: var(--raised); color: var(--text); }
+    .chat-item span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-row { position: relative; }
+    .chat-row .icon-btn { position: absolute; right: 3px; top: 3px; width: 26px; height: 26px; background: var(--raised); opacity: 0; }
+    .chat-row:hover .icon-btn, .chat-row .icon-btn:focus-visible, .chat-row .icon-btn[aria-expanded="true"] { opacity: 1; }
+    @media (hover: none) { .chat-row .icon-btn { opacity: 1; background: transparent; } }
+    .icon-btn {
+      width: 32px; height: 32px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text-2);
+      transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+    }
+    .icon-btn:hover { background: var(--hover); color: var(--text); }
+
+    .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .chat-main.dropping { box-shadow: inset 0 0 0 2px var(--clay); }
+    .chat-top { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+    .chat-top h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
+    .chat-top .muted-line { flex: none; }
+    .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 24px; }
+    .chat-column { width: 100%; max-width: 736px; margin: 0 auto; }
+    .chat-dock { flex: none; padding: 0 24px 16px; }
+    .chat-greeting { display: none; align-items: center; justify-content: center; gap: 14px; margin-bottom: 28px; font: 400 34px/1.2 var(--serif); text-align: center; }
+    .chat-greeting .icon { width: 30px; height: 30px; color: var(--clay); }
+    .chat-main[data-page="home"] .chat-scroll { display: none; }
+    .chat-main[data-page="home"] .chat-dock { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; padding-bottom: 14vh; }
+    .chat-main[data-page="home"] .chat-greeting { display: flex; }
+    .chat-main[data-page="project"] .chat-dock { order: 1; padding-top: 16px; }
+    .chat-main[data-page="project"] .chat-scroll { order: 2; }
+    .chat-main[data-page="search"] .chat-dock, .chat-main[data-page="projects"] .chat-dock, .chat-main[data-page="library"] .chat-dock { display: none; }
+
+    .composer { border: 1px solid var(--line-strong); border-radius: 18px; background: var(--raised); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18); transition: border-color var(--fast) var(--ease); }
+    .composer:focus-within { border-color: rgba(236, 237, 240, 0.28); }
+    .composer textarea { display: block; width: 100%; min-height: 50px; max-height: 40vh; padding: 14px 16px 4px; border: 0; background: transparent; font-size: 15px; line-height: 1.5; resize: none; outline: none; }
+    .composer textarea::placeholder { color: var(--text-3); }
+    .composer-row { display: flex; align-items: center; gap: 4px; padding: 4px 8px 8px; }
+    .composer-send { width: 32px; height: 32px; margin-left: 4px; display: grid; place-items: center; border: 0; border-radius: 9px; background: var(--clay); color: #fff; transition: opacity var(--fast) var(--ease); }
+    .composer-send:disabled { opacity: 0.4; cursor: default; }
+    .composer-send.stop { background: var(--text); color: var(--bg); }
+    .icon-btn.listening { color: var(--clay); animation: lamp 1.6s ease-in-out infinite; }
+    .composer-under { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+    .pick-btn { max-width: 60%; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text-2); font-size: 13px; }
+    .pick-btn:hover, .pick-btn[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+    .pick-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pick-btn .icon { width: 14px; height: 14px; }
+    .chat-files { display: flex; flex-wrap: wrap; gap: 8px; }
+    .composer .chat-files:not(:empty) { padding: 12px 12px 0; }
+    .chat-file { position: relative; height: 56px; max-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--bg); color: var(--text-2); font-size: 12px; }
+    .chat-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-file.image { width: 72px; height: 72px; padding: 0; overflow: hidden; }
+    .chat-file.image img { width: 100%; height: 100%; object-fit: cover; }
+    .chat-file .icon-btn { width: 22px; height: 22px; margin-right: -6px; }
+    .chat-file.image .icon-btn { position: absolute; top: 2px; right: 2px; margin: 0; background: rgba(18, 19, 20, 0.8); }
+    .chat-file .icon-btn .icon { width: 12px; height: 12px; }
+
+    .chat-pop { position: fixed; z-index: 60; min-width: 200px; max-width: min(340px, calc(100vw - 16px)); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r-panel); background: var(--raised); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+    .chat-pop-title { padding: 8px 10px 4px; font-size: 12px; color: var(--text-3); }
+    .chat-pop-note { padding: 2px 10px 8px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+    .chat-pop button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 13px; text-align: left; }
+    .chat-pop button:hover, .chat-pop button:focus-visible { background: var(--hover); }
+    .chat-pop button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .chat-pop button small { display: block; font-size: 12px; color: var(--text-3); }
+    .chat-pop button.danger { color: var(--err); }
+
+    .msg { margin-bottom: 24px; }
+    .msg-user { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .msg-bubble { max-width: 85%; padding: 10px 16px; border-radius: 14px; background: var(--raised); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .msg-actions { display: flex; align-items: center; gap: 2px; margin-top: 6px; color: var(--text-3); font-size: 12px; }
+    .msg-actions .icon-btn { width: 28px; height: 28px; color: var(--text-3); }
+    .msg-actions .icon-btn:hover { color: var(--text); }
+    .msg-user .msg-actions { margin-top: 0; opacity: 0; }
+    .msg-user:hover .msg-actions, .msg-user:focus-within .msg-actions { opacity: 1; }
+    .msg-model { margin-left: 6px; }
+    .msg-thinking { margin-bottom: 12px; font-size: 13px; color: var(--text-2); }
+    .msg-thinking summary { width: fit-content; cursor: pointer; color: var(--text-3); }
+    .msg-thinking div { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .msg-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-3); }
+    .msg-wait .icon { width: 20px; height: 20px; color: var(--clay); animation: lamp 1.6s ease-in-out infinite; }
+    .msg-error { padding: 12px 14px; border: 1px solid rgba(224, 96, 90, 0.4); border-radius: var(--r-card); font-size: 13px; overflow-wrap: anywhere; }
+
+    .md { font: 400 16px/1.65 var(--serif); overflow-wrap: anywhere; }
+    .md > * + * { margin-top: 12px; }
+    .md h2, .md h3, .md h4, .md h5, .md h6 { font-family: var(--font); font-weight: 600; line-height: 1.35; }
+    .md > * + h2, .md > * + h3, .md > * + h4 { margin-top: 22px; }
+    .md h2 { font-size: 20px; } .md h3 { font-size: 18px; } .md h4 { font-size: 16px; } .md h5, .md h6 { font-size: 14px; }
+    .md ul, .md ol { padding-left: 26px; }
+    .md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
+    .md li > p, .md li > .code-block { margin-top: 8px; }
+    .md a { color: var(--accent); text-underline-offset: 3px; }
+    .md :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: var(--raised); color: var(--text); font-size: 13px; }
+    .md blockquote { padding-left: 14px; border-left: 3px solid var(--line-strong); color: var(--text-2); }
+    .md blockquote > * + * { margin-top: 8px; }
+    .md hr { border: 0; border-top: 1px solid var(--line-strong); }
+    .md-table { overflow-x: auto; }
+    .md table { border-collapse: collapse; font: 13px/1.5 var(--font); }
+    .md th, .md td { padding: 7px 24px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+    .md th { font-weight: 600; border-bottom-color: var(--line-strong); }
+    .code-block { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+    .code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 14px; font: 12px/1 var(--font); color: var(--text-3); }
+    .code-block pre { overflow-x: auto; padding: 6px 14px 14px; font: 13px/1.6 var(--mono); }
+    .code-block pre code { font: inherit; color: var(--text); }
+
+    .chat-page-title { margin: 8px 0 20px; font: 400 28px/1.25 var(--serif); }
+    .chat-result { width: 100%; display: block; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }
+    .chat-project { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+    .chat-project .chat-result { flex: 1; min-width: 0; border-bottom: 0; }
+    .chat-result:hover { background: var(--surface); }
+    .chat-result b { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+    .chat-result small { font-size: 12px; color: var(--text-3); }
+    .chat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .chat-card { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+    .chat-card:hover { border-color: var(--line-strong); }
+    .chat-card button { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
+    .chat-card-view { height: 110px; display: block; overflow: hidden; background: var(--bg); color: var(--text-3); }
+    .chat-card-view img { width: 100%; height: 100%; object-fit: cover; }
+    .chat-card-view pre { padding: 10px 12px; font: 10px/1.5 var(--mono); }
+    .chat-card-view .icon { display: block; width: 28px; height: 28px; margin: 40px auto; }
+    .chat-card-name { display: block; padding: 10px 12px 0; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-card .chat-card-from { padding: 2px 12px 10px; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-card .chat-card-from:hover { color: var(--text); }
+    @media (max-width: 960px) {
+      .chat-side { position: absolute; inset: 0 auto 0 0; z-index: 4; box-shadow: 12px 0 32px rgba(0, 0, 0, 0.4); }
+      .chat-scroll, .chat-dock { padding-left: 14px; padding-right: 14px; }
+      .chat-greeting { font-size: 27px; }
+      .chat-side .nav-btn { justify-content: flex-start; padding: 0 8px; }
+    }
+
     /* Smaller screens: the sidebar becomes an icon rail */
     @media (max-width: 960px) {
       .sidebar { width: 60px; }
@@ -426,6 +563,20 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
     <symbol id="i-unlock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 12h.01"/><path d="M19 12h.01"/><path d="M5 12h.01"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></symbol>
   </svg>
 
   <div class="window-container">
@@ -452,11 +603,11 @@
         </div>
 
         <div class="nav-list">
+          <button class="nav-btn" onclick="switchView('chats', this)" title="Chats"><svg class="icon"><use href="#i-message"/></svg><span class="nav-label">Chats</span><span id="badge-chats" class="nav-badge">0</span></button>
           <button class="nav-btn active" onclick="switchView('tasks', this)" title="Tasks"><svg class="icon"><use href="#i-list"/></svg><span class="nav-label">Tasks</span><span id="badge-tasks" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('progress', this)" title="In progress"><svg class="icon"><use href="#i-loader"/></svg><span class="nav-label">In progress</span><span id="badge-progress" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('complete', this)" title="Completed"><svg class="icon"><use href="#i-check-circle"/></svg><span class="nav-label">Completed</span><span id="badge-complete" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('reminders', this)" title="Reminders"><svg class="icon"><use href="#i-bell"/></svg><span class="nav-label">Reminders</span><span id="badge-reminders" class="nav-badge">0</span></button>
-          <button class="nav-btn" onclick="switchView('projects', this)" title="Projects"><svg class="icon"><use href="#i-folder"/></svg><span class="nav-label">Projects</span><span id="badge-projects" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('schedule', this)" title="Schedules"><svg class="icon"><use href="#i-clock"/></svg><span class="nav-label">Schedules</span><span id="badge-schedule" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('devices', this)" title="Devices"><svg class="icon"><use href="#i-server"/></svg><span class="nav-label">Devices</span><span id="badge-devices" class="nav-badge">0</span></button>
 
@@ -479,6 +630,45 @@
       <main class="content-area">
         <!-- Inbound NLIP requests waiting for approval (shown on every view) -->
         <div id="consentDock" class="consent-dock" hidden aria-live="assertive"></div>
+
+        <section id="view-chats" class="view-section" aria-label="Chats">
+          <aside class="chat-side" aria-label="Your chats">
+            <div class="chat-side-nav">
+              <button class="nav-btn" data-chat-page="home" onclick="chatPage('home')"><svg class="icon"><use href="#i-plus"/></svg><span>New</span></button>
+              <button class="nav-btn" data-chat-page="search" onclick="chatPage('search')"><svg class="icon"><use href="#i-search"/></svg><span>Search</span></button>
+              <button class="nav-btn" data-chat-page="projects" onclick="chatPage('projects')"><svg class="icon"><use href="#i-folder"/></svg><span>Projects</span></button>
+              <button class="nav-btn" data-chat-page="library" onclick="chatPage('library')"><svg class="icon"><use href="#i-library"/></svg><span>Your library</span></button>
+            </div>
+            <div id="chatList" class="chat-side-list"></div>
+          </aside>
+          <div id="chatMain" class="chat-main" data-page="home">
+            <div class="chat-top">
+              <button class="icon-btn" title="Show or hide the chat list" aria-label="Show or hide the chat list" onclick="toggleChatSide()"><svg class="icon"><use href="#i-panel"/></svg></button>
+              <h1 id="chatTitle"></h1><span id="chatTitleProject" class="muted-line"></span>
+            </div>
+            <div id="chatScroll" class="chat-scroll"><div id="chatBody" class="chat-column"></div></div>
+            <div class="chat-dock">
+              <div class="chat-column">
+                <div class="chat-greeting"><svg class="icon"><use href="#i-spark"/></svg><span id="chatGreeting">Hello</span></div>
+                <div class="composer">
+                  <div id="chatFiles" class="chat-files"></div>
+                  <textarea id="chatInput" rows="1" placeholder="How can I help you today?" aria-label="Message"></textarea>
+                  <div class="composer-row">
+                    <button class="icon-btn" title="Attach images or text files" aria-label="Attach images or text files" onclick="document.getElementById('chatFileInput').click()"><svg class="icon"><use href="#i-plus"/></svg></button>
+                    <input type="file" id="chatFileInput" multiple hidden />
+                    <span style="flex:1"></span>
+                    <button id="chatMic" class="icon-btn" title="Dictate" aria-label="Dictate" aria-pressed="false" onclick="toggleDictation()"><svg class="icon"><use href="#i-mic"/></svg></button>
+                    <button id="chatSend" class="composer-send" title="Send" aria-label="Send" onclick="chatSendOrStop()" disabled><svg class="icon"><use href="#i-arrow-up"/></svg></button>
+                  </div>
+                </div>
+                <div class="composer-under">
+                  <button id="chatProjectBtn" class="pick-btn" aria-haspopup="menu" aria-expanded="false" onclick="openChatProjectMenu(this)"><span>Project</span><svg class="icon"><use href="#i-chevron"/></svg></button>
+                  <button id="chatModelBtn" class="pick-btn" aria-haspopup="menu" aria-expanded="false" title="Choose a model" onclick="openChatModelMenu(this)"><span>Choose a model</span><svg class="icon"><use href="#i-chevron"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section id="view-tasks" class="view-section active-view">
           <div class="section-header">
@@ -557,15 +747,6 @@
             <button class="custom-btn btn-secondary" onclick="createReminder()">Add reminder</button>
           </div>
           <div id="reminderList" class="card-list"></div>
-        </section>
-
-        <section id="view-projects" class="view-section">
-          <div class="section-header"><h1 class="section-title">Projects</h1></div>
-          <div class="action-row">
-            <input type="text" id="projectName" class="custom-input" placeholder="Project name" onkeydown="if(event.key==='Enter') createProject()" aria-label="Project name" />
-            <button class="custom-btn btn-secondary" onclick="createProject()">Create project</button>
-          </div>
-          <div id="projectList" class="card-list"></div>
         </section>
 
         <section id="view-schedule" class="view-section">
@@ -814,15 +995,16 @@
       const target = document.getElementById(`view-${viewName}`);
       if (target) target.classList.add('active-view');
       if (btnElement) btnElement.classList.add('active');
+      document.querySelector('.content-area').classList.toggle('chat-mode', viewName === 'chats');
 
       if (['tasks', 'progress', 'complete'].includes(viewName)) loadTasks();
       if (viewName === 'reminders') loadReminders();
-      if (viewName === 'projects') loadProjects();
       if (viewName === 'schedule') loadSchedules();
       if (viewName === 'devices') loadDevices();
       if (viewName === 'vms') loadVMs();
       if (viewName === 'containers') loadContainers();
       if (viewName === 'pods') loadPods();
+      if (viewName === 'chats') openChatsView();
       if (viewName === 'nlip') { loadNLIPPeers(); loadNLIPSessions(); loadAgentTokens(); }
     }
 
@@ -838,11 +1020,11 @@
     // made anywhere (other tabs, AI models, schedules), telemetry and reminders.
     let streamConnected = false;
     const changeHandlers = {
-      tasks: () => loadTasks(), reminders: () => loadReminders(), projects: () => loadProjects(),
+      tasks: () => loadTasks(), reminders: () => loadReminders(), projects: () => loadChatProjects(),
       schedules: () => loadSchedules(), devices: () => loadDevices(),
       vms: () => loadVMs(), containers: () => loadContainers(), pods: () => loadPods(),
       nlip_peers: () => loadNLIPPeers(), nlip_sessions: () => loadNLIPSessions(), nlip_consent: () => loadNLIPConsent(),
-      agent_tokens: () => loadAgentTokens(),
+      agent_tokens: () => loadAgentTokens(), chats: () => loadChats(),
     };
     const pendingChanges = new Set();
     let changeTimer = null;
@@ -1595,7 +1777,7 @@ to call report_live_activity before each step.
     });
 
     /* ===========================
-       TASKS, REMINDERS, PROJECTS, SCHEDULES, DEVICES
+       TASKS, REMINDERS, SCHEDULES, DEVICES
        =========================== */
     async function loadTasks() {
       try {
@@ -1697,28 +1879,6 @@ to call report_live_activity before each step.
 
     async function deleteItem(kind, id) {
       try { await apiFetch(`/api/${kind}/${id}`, { method: 'DELETE' }); } catch {}
-    }
-
-    async function loadProjects() {
-      try {
-        const list = await (await apiFetch('/api/projects')).json();
-        document.getElementById('badge-projects').textContent = list.length;
-        document.getElementById('projectList').innerHTML = list.length ? list.map(p => `
-          <div class="item-card">
-            <div class="item-details"><h4>${escapeHtml(p.name)}</h4>${p.description ? `<p>${escapeHtml(p.description)}</p>` : ''}</div>
-            <button class="sm-btn icon-only btn-danger" onclick="deleteItem('projects', ${Number(p.id)})" title="Delete project" aria-label="Delete project">${icon('trash')}</button>
-          </div>
-        `).join('') : '<div class="empty-msg">No projects yet.</div>';
-      } catch {}
-    }
-
-    async function createProject() {
-      const name = document.getElementById('projectName').value.trim();
-      if (!name) return;
-      try {
-        await apiFetch('/api/projects', { method: 'POST', body: JSON.stringify({ name }) });
-        document.getElementById('projectName').value = '';
-      } catch {}
     }
 
     async function loadSchedules() {
@@ -2029,6 +2189,798 @@ to call report_live_activity before each step.
     }
 
     /* ===========================
+       CHATS
+       =========================== */
+    // Chats live on the server. A reply is written there and streamed here, so
+    // leaving or reloading the page never loses it.
+    const $ = id => document.getElementById(id);
+    const CHAT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    const chat = {
+      page: 'home',      // home | thread | project | search | projects | library
+      id: null,          // open chat
+      data: null,        // that chat as the server returned it
+      projectId: null,   // project for a new chat, or the open project
+      list: [], projects: [], groups: [], fallback: null,
+      pick: null,        // { provider, model }
+      files: [],         // attachments not sent yet: { name, mime, data, url }
+      live: null,        // reply being streamed: { ctrl, text, thinking }
+      sending: false,
+      seq: 0,            // goes up on every page change, so late answers are dropped
+    };
+    const chatBlobs = new Map(); // file id -> object URL
+
+    async function chatApi(path, method = 'GET', body) {
+      return (await apiFetch(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+    }
+
+    // ----- Markdown -----
+    // Models write Markdown. Everything is escaped first, so text from a model
+    // can never add HTML of its own, and images are shown as links, so opening
+    // a chat never loads anything from another site.
+    function mdInline(src) {
+      const kept = [];
+      const keep = html => `\u0001${kept.push(html) - 1}\u0001`;
+      let s = String(src).replace(/[\u0000\u0001]/g, '');
+      s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, t, c) => keep(`<code>${escapeHtml(c.trim() || c)}</code>`));
+      s = s.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => keep(escapeHtml(c)));
+      s = escapeHtml(s);
+      const link = (url, text) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">`) + text + keep('</a>');
+      s = s.replace(/!?\[([^\]\n]*)\]\(((?:https?:\/\/|mailto:)[^\s)]+)(?:\s+&quot;[^\n]*?&quot;)?\)/g, (_, text, url) => link(url, text || url));
+      s = s.replace(/(^|[\s(])(https?:\/\/[^\s<\u0001]+)/g, (_, pre, url) => {
+        const end = url.search(/(?:&quot;|&#39;|&lt;|&gt;|[.,;:!?)])*$/);
+        return pre + link(url.slice(0, end), url.slice(0, end)) + url.slice(end);
+      });
+      s = s.replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^\w])__(?=\S)([^\n]*?\S)__(?!\w)/g, '$1<strong>$2</strong>')
+        .replace(/\*(?=[^\s*])([^*\n]*[^\s*])\*/g, '<em>$1</em>')
+        .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*[^\s_])_(?!\w)/g, '$1<em>$2</em>')
+        .replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>')
+        .replace(/ *\n/g, '<br>');
+      // A kept piece can sit inside another one (code in a link text).
+      for (let i = 0; i < 3 && s.includes('\u0001'); i++) s = s.replace(/\u0001(\d+)\u0001/g, (_, n) => kept[n]);
+      return s;
+    }
+
+    const MD_FENCE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+    const MD_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+|$)/;
+    const MD_HR = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
+    const MD_HEAD = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+    const MD_TABLE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+    function mdBlocks(lines, depth = 0, inItem = false) {
+      const out = [];
+      const startsBlock = i => MD_FENCE.test(lines[i]) || MD_HEAD.test(lines[i]) || MD_HR.test(lines[i]) || MD_ITEM.test(lines[i]) || /^ {0,3}>/.test(lines[i]);
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { i++; continue; }
+
+        const fence = line.match(MD_FENCE);
+        if (fence) {
+          const body = [];
+          const pad = line.match(/^\s*/)[0].length;
+          for (i++; i < lines.length; i++) {
+            const t = lines[i].trim();
+            if (t.startsWith(fence[1]) && !t.replaceAll(fence[1][0], '')) { i++; break; }
+            body.push(lines[i].slice(Math.min(pad, lines[i].match(/^\s*/)[0].length)));
+          }
+          out.push(`<div class="code-block"><div class="code-head"><span>${escapeHtml(fence[2] || 'text')}</span><button class="sm-btn ghost" data-copy-code>Copy</button></div><pre tabindex="0"><code>${escapeHtml(body.join('\n'))}</code></pre></div>`);
+          continue;
+        }
+        const head = line.match(MD_HEAD);
+        if (head) {
+          const n = Math.min(head[1].length + 1, 6);
+          out.push(`<h${n}>${mdInline(head[2])}</h${n}>`);
+          i++; continue;
+        }
+        if (MD_HR.test(line)) { out.push('<hr>'); i++; continue; }
+
+        if (depth < 12 && /^ {0,3}>/.test(line)) {
+          const body = [];
+          while (i < lines.length && lines[i].trim() && (/^ {0,3}>/.test(lines[i]) || !startsBlock(i))) body.push(lines[i++].replace(/^ {0,3}> ?/, ''));
+          out.push(`<blockquote>${mdBlocks(body, depth + 1)}</blockquote>`);
+          continue;
+        }
+        if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && MD_TABLE.test(lines[i + 1])) {
+          const cells = l => l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/).map(c => mdInline(c.trim().replace(/\\\|/g, '|')));
+          const top = cells(line);
+          const rows = [];
+          for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(cells(lines[i]));
+          out.push(`<div class="md-table"><table><thead><tr>${top.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
+            rows.map(r => `<tr>${top.map((_, k) => `<td>${r[k] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+          continue;
+        }
+        const item = depth < 12 && line.match(MD_ITEM);
+        if (item) {
+          const base = item[1].length;
+          const ordered = /\d/.test(item[2]);
+          const items = [];
+          while (i < lines.length) {
+            const m = lines[i].match(MD_ITEM);
+            if (!m || m[1].length >= base + 2 || /\d/.test(m[2]) !== ordered || MD_HR.test(lines[i])) break;
+            const pad = m[1].length + m[2].length + Math.min(Math.max(m[3].length, 1), 4);
+            const body = [lines[i].slice(m[0].length)];
+            for (i++; i < lines.length; i++) {
+              const l = lines[i];
+              const indent = l.match(/^\s*/)[0].length;
+              if (!l.trim()) {
+                let next = i + 1;
+                while (next < lines.length && !lines[next].trim()) next++;
+                if (next < lines.length && lines[next].match(/^\s*/)[0].length >= base + 2) { body.push(''); continue; }
+                break;
+              }
+              if (indent >= base + 2) body.push(l.slice(Math.min(indent, pad)));
+              else if (!startsBlock(i) && body[body.length - 1].trim()) body.push(l.trim());
+              else break;
+            }
+            items.push(`<li>${mdBlocks(body, depth + 1, true)}</li>`);
+            // A blank line between two items does not end the list.
+            let next = i;
+            while (next < lines.length && !lines[next].trim()) next++;
+            const n = next < lines.length && lines[next].match(MD_ITEM);
+            if (n && n[1].length < base + 2 && /\d/.test(n[2]) === ordered) i = next;
+          }
+          const start = ordered ? parseInt(item[2], 10) : 1;
+          out.push(ordered ? `<ol${start !== 1 ? ` start="${start}"` : ''}>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
+          continue;
+        }
+        const para = [line.trim()];
+        for (i++; i < lines.length && lines[i].trim() && !startsBlock(i); i++) para.push(lines[i].trim());
+        out.push(inItem && !out.length ? mdInline(para.join('\n')) : `<p>${mdInline(para.join('\n'))}</p>`);
+      }
+      return out.join('');
+    }
+    const renderMarkdown = text => mdBlocks(String(text || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'));
+
+    // The clipboard API only exists on https and localhost, and this dashboard
+    // is often opened over plain http on the home network.
+    async function copyText(text) {
+      try {
+        if (navigator.clipboard) await navigator.clipboard.writeText(text);
+        else {
+          const t = document.createElement('textarea');
+          t.value = text;
+          t.style.cssText = 'position:fixed;opacity:0';
+          document.body.appendChild(t);
+          t.select();
+          const ok = document.execCommand('copy');
+          t.remove();
+          if (!ok) throw new Error();
+        }
+        toast('Copied', 'ok', 1500);
+      } catch { toast('Could not copy. Select the text and copy it yourself', 'error'); }
+    }
+
+    // ----- lists and pages -----
+    function openChatsView() {
+      loadChats();
+      loadChatProjects();
+      loadChatModels();
+      if (chat.page === 'thread') openChat(chat.id); else chatPage(chat.page);
+    }
+
+    async function loadChats() {
+      try { chat.list = await chatApi('/api/chats'); } catch { return; }
+      $('badge-chats').textContent = chat.list.length;
+      renderChatList();
+      if (currentView !== 'chats') return;
+      if (chat.page === 'project') renderProjectPage();
+      if (chat.page !== 'thread' || chat.sending || !chat.data) return;
+      // The open chat may have been changed in another tab.
+      const row = chat.list.find(c => c.id === chat.id);
+      if (!row) return chatPage('home');
+      if (!chat.live && (row.updated_at !== chat.data.updated_at || row.running)) openChat(chat.id, true);
+      else if (row.title !== chat.data.title || row.project_id !== chat.data.project_id) { Object.assign(chat.data, row); renderChatTop(); }
+    }
+
+    async function loadChatProjects() {
+      try { chat.projects = await chatApi('/api/projects'); } catch { return; }
+      if (chat.page !== 'thread' && chat.projectId && !chat.projects.some(p => p.id === chat.projectId)) {
+        chat.projectId = null;
+        if (chat.page === 'project') chatPage('projects');
+      }
+      renderChatTop();
+      if (chat.page === 'projects') renderProjectCards();
+    }
+
+    function renderChatList() {
+      const row = c => `
+        <div class="chat-row">
+          <button class="chat-item ${chat.page === 'thread' && c.id === chat.id ? 'active' : ''}" onclick="openChat(${Number(c.id)})" title="${escapeHtml(c.title)}"><span>${escapeHtml(c.title)}</span>${c.running ? '<span class="lamp running" title="Answering"></span>' : ''}</button>
+          <button class="icon-btn" aria-label="Options for ${escapeHtml(c.title)}" aria-haspopup="menu" aria-expanded="false" onclick="openChatRowMenu(this, ${Number(c.id)})">${icon('more')}</button>
+        </div>`;
+      const pinned = chat.list.filter(c => c.pinned);
+      const recent = chat.list.filter(c => !c.pinned);
+      $('chatList').innerHTML =
+        (pinned.length ? `<h2 class="chat-side-title">Pinned</h2>${pinned.map(row).join('')}` : '') +
+        `<h2 class="chat-side-title">Recents</h2>${recent.map(row).join('') || '<div class="chat-side-empty">Your chats show up here</div>'}`;
+    }
+
+    function toggleChatSide(show) {
+      $('view-chats').classList.toggle('chat-side-off', show === undefined ? undefined : !show);
+    }
+    const narrowScreen = () => window.matchMedia('(max-width: 960px)').matches;
+    if (narrowScreen()) toggleChatSide(false);
+
+    function setChatPage(page) {
+      chat.seq++;
+      if (chat.live) { chat.live.ctrl.abort(); chat.live = null; } // the server keeps writing
+      chat.page = page;
+      if (page !== 'thread') { chat.id = null; chat.data = null; }
+      $('chatMain').dataset.page = page;
+      document.querySelectorAll('[data-chat-page]').forEach(b => b.classList.toggle('active', b.dataset.chatPage === (page === 'project' ? 'projects' : page)));
+      if (narrowScreen()) toggleChatSide(false);
+      renderChatList();
+      renderChatTop();
+      updateChatSend();
+    }
+
+    function chatPage(page, projectId = null) {
+      if (page !== 'home' || projectId !== null) chat.projectId = projectId;
+      else if (chat.page !== 'home') chat.projectId = null; // New always starts outside a project
+      setChatPage(page);
+      const body = $('chatBody');
+      body.innerHTML = '';
+      if (page === 'home') {
+        const h = new Date().getHours();
+        $('chatGreeting').textContent = h < 5 ? 'Up late?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+      } else if (page === 'search') {
+        body.innerHTML = `<h2 class="chat-page-title">Search chats</h2>
+          <input id="chatSearch" class="custom-input full" placeholder="Search titles and messages" aria-label="Search chats" autocomplete="off" oninput="searchChats()" />
+          <div id="chatResults" style="margin-top:12px"></div>`;
+        searchChats();
+      } else if (page === 'projects') {
+        body.innerHTML = `<h2 class="chat-page-title">Projects</h2>
+          <div class="action-row"><input id="chatNewProject" class="custom-input" placeholder="Project name" aria-label="Project name" onkeydown="if(event.key==='Enter') createChatProject()" />
+          <button class="custom-btn btn-secondary" onclick="createChatProject()">Create project</button></div><div id="chatProjectCards"></div>`;
+        renderProjectCards();
+      } else if (page === 'project') renderProjectPage();
+      else if (page === 'library') loadChatLibrary();
+      renderChatTop();
+      if (narrowScreen()) return; // don't pop up the keyboard
+      const focus = page === 'search' ? $('chatSearch') : page === 'home' || page === 'project' ? $('chatInput') : null;
+      if (focus) focus.focus();
+    }
+
+    function chatProjectName(id) { const p = chat.projects.find(x => x.id === id); return p ? p.name : ''; }
+
+    function renderChatTop() {
+      const projectId = chat.page === 'thread' ? (chat.data && chat.data.project_id) : chat.projectId;
+      const name = chatProjectName(projectId);
+      $('chatTitle').textContent = chat.page === 'thread' && chat.data ? chat.data.title : chat.page === 'project' ? name : '';
+      $('chatTitleProject').textContent = chat.page === 'thread' ? name : '';
+      $('chatProjectBtn').firstElementChild.textContent = name || 'Project';
+    }
+
+    function chatResultRow(c) {
+      return `<button class="chat-result" onclick="openChat(${Number(c.id)})"><b>${escapeHtml(c.title)}</b><small>${escapeHtml(fmtDateTime(c.updated_at))}${c.project_name ? ' · ' + escapeHtml(c.project_name) : ''}</small></button>`;
+    }
+
+    let chatSearchTimer = null;
+    function searchChats() {
+      clearTimeout(chatSearchTimer);
+      chatSearchTimer = setTimeout(async () => {
+        const input = $('chatSearch');
+        if (!input) return;
+        const q = input.value.trim();
+        let rows;
+        try { rows = q ? await chatApi(`/api/chats?q=${encodeURIComponent(q)}`) : chat.list; } catch { return; }
+        if ($('chatSearch') !== input || input.value.trim() !== q) return; // a newer search is on its way
+        $('chatResults').innerHTML = rows.map(chatResultRow).join('') || `<div class="empty-msg">${q ? 'No chats match.' : 'No chats yet.'}</div>`;
+      }, 180);
+    }
+
+    function renderProjectCards() {
+      const box = $('chatProjectCards');
+      if (box) box.innerHTML = chat.projects.map(p => {
+        const n = chat.list.filter(c => c.project_id === p.id).length;
+        return `<div class="chat-project"><button class="chat-result" onclick="chatPage('project', ${Number(p.id)})"><b>${escapeHtml(p.name)}</b><small>${n} chat${n === 1 ? '' : 's'}${p.description ? ' · ' + escapeHtml(p.description) : ''}</small></button>
+          <button class="sm-btn icon-only btn-danger" onclick="deleteChatProject(${Number(p.id)})" title="Delete project" aria-label="Delete project ${escapeHtml(p.name)}">${icon('trash')}</button></div>`;
+      }).join('') || '<div class="empty-msg">No projects yet.</div>';
+    }
+
+    function renderProjectPage() {
+      const rows = chat.list.filter(c => c.project_id === chat.projectId);
+      $('chatBody').innerHTML = rows.map(chatResultRow).join('') || '<div class="empty-msg">No chats in this project yet. Write a message above to start one.</div>';
+    }
+
+    async function createChatProject() {
+      const input = $('chatNewProject');
+      const name = input.value.trim();
+      if (!name) return;
+      try {
+        const p = await chatApi('/api/projects', 'POST', { name });
+        input.value = '';
+        await loadChatProjects();
+        chatPage('project', p.id);
+      } catch {}
+    }
+
+    function deleteChatProject(id) {
+      if (confirm(`Delete the project "${chatProjectName(id)}"? Its chats are kept.`)) deleteItem('projects', id);
+    }
+
+    // ----- library -----
+    let chatLibrary = { files: [], code: [] };
+    let chatLibraryFilter = 'all';
+    async function loadChatLibrary() {
+      const seq = chat.seq;
+      try { chatLibrary = await chatApi('/api/chat-library'); } catch { return; }
+      if (seq === chat.seq) renderChatLibrary();
+    }
+    function renderChatLibrary() {
+      const from = x => `<button class="chat-card-from" title="Open this chat" onclick="openChat(${Number(x.chat_id)})">${escapeHtml(x.chat_title)}</button>`;
+      const files = chatLibrary.files.map(f => ({ at: f.created_at, html: `<div class="chat-card"><button onclick="openChatFile(${Number(f.id)})">
+        <span class="chat-card-view">${f.mime.startsWith('image/') ? `<img alt="" data-chat-image="${Number(f.id)}">` : icon('file-text')}</span>
+        <span class="chat-card-name">${escapeHtml(f.name)}</span></button>${from(f)}</div>` }));
+      const code = chatLibrary.code.map((c, i) => ({ at: c.created_at, html: `<div class="chat-card"><button onclick="openLibraryCode(${i})">
+        <span class="chat-card-view"><pre>${escapeHtml(c.content.slice(0, 600))}</pre></span>
+        <span class="chat-card-name">${escapeHtml(c.language ? sentence(c.language) + ' code' : 'Code')}</span></button>${from(c)}</div>` }));
+      const items = [...(chatLibraryFilter !== 'code' ? files : []), ...(chatLibraryFilter !== 'files' ? code : [])].sort((a, b) => a.at < b.at ? 1 : -1);
+      $('chatBody').innerHTML = `<h2 class="chat-page-title">Your library</h2>
+        <div class="filter-bar">${[['all', 'All'], ['files', 'Files'], ['code', 'Code']].map(([k, l]) =>
+          `<button class="filter-chip ${chatLibraryFilter === k ? 'active' : ''}" aria-pressed="${chatLibraryFilter === k}" onclick="chatLibraryFilter='${k}'; renderChatLibrary()">${l}</button>`).join('')}</div>
+        ${items.length ? `<div class="chat-grid">${items.map(x => x.html).join('')}</div>` : '<div class="empty-msg">Nothing here yet. Files you attach and code the models write are collected here.</div>'}`;
+      loadChatImages();
+    }
+    function openLibraryCode(i) {
+      const c = chatLibrary.code[i];
+      if (c) openDetailModal(`${c.language ? sentence(c.language) + ' code' : 'Code'} from "${c.chat_title}"`, c.content);
+    }
+
+    // Files need the access token, so an <img> can't load them by itself.
+    async function chatFileUrl(id) {
+      if (!chatBlobs.has(id)) chatBlobs.set(id, URL.createObjectURL(await (await apiFetch(`/api/chat-files/${id}`)).blob()));
+      return chatBlobs.get(id);
+    }
+    function loadChatImages() {
+      document.querySelectorAll('img[data-chat-image]').forEach(async img => {
+        const id = Number(img.dataset.chatImage);
+        img.removeAttribute('data-chat-image');
+        try { img.src = await chatFileUrl(id); } catch {}
+      });
+    }
+    async function openChatFile(id) {
+      try {
+        const res = await apiFetch(`/api/chat-files/${id}`);
+        const blob = await res.blob();
+        if (blob.type.startsWith('image/')) {
+          openDetailModal('Image', '');
+          const img = document.createElement('img');
+          img.alt = 'Attached image';
+          img.style.cssText = 'display:block;max-width:100%;margin:0 auto';
+          img.src = await chatFileUrl(id);
+          $('modalContent').replaceChildren(img);
+        } else openDetailModal('Attached file', await blob.text());
+      } catch {}
+    }
+
+    // ----- menus -----
+    let chatPop = null; // { el, anchor }
+    function closeChatPop(focus) {
+      if (!chatPop) return;
+      chatPop.el.remove();
+      chatPop.anchor.setAttribute('aria-expanded', 'false');
+      if (focus) chatPop.anchor.focus();
+      chatPop = null;
+    }
+    // items: { title } | { note } | { label, detail, icon, checked, danger, run }
+    function openChatPop(anchor, items) {
+      const again = chatPop && chatPop.anchor === anchor;
+      closeChatPop();
+      if (again) return;
+      const el = document.createElement('div');
+      el.className = 'chat-pop';
+      el.setAttribute('role', 'menu');
+      el.innerHTML = items.map((x, i) => x.title ? `<div class="chat-pop-title">${escapeHtml(x.title)}</div>`
+        : x.note ? `<div class="chat-pop-note">${escapeHtml(x.note)}</div>`
+        : `<button role="menuitem" class="${x.danger ? 'danger' : ''}" data-i="${i}">${x.icon ? icon(x.icon) : ''}<span>${escapeHtml(x.label)}${x.detail ? `<small>${escapeHtml(x.detail)}</small>` : ''}</span>${x.checked ? icon('check') : ''}</button>`).join('');
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-i]');
+        if (!b) return;
+        closeChatPop(true);
+        items[b.dataset.i].run();
+      });
+      el.addEventListener('keydown', e => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const all = [...el.querySelectorAll('button')];
+        all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+      });
+      document.body.appendChild(el);
+      // Above or below the button, whichever has more room.
+      const r = anchor.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 14, above = r.top - 14;
+      const up = el.offsetHeight > below && above > below;
+      el.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+      el.style.top = `${up ? r.top - 6 - el.offsetHeight : r.bottom + 6}px`;
+      el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
+      anchor.setAttribute('aria-expanded', 'true');
+      chatPop = { el, anchor };
+      const first = el.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    }
+    document.addEventListener('mousedown', e => { if (chatPop && !chatPop.el.contains(e.target) && !chatPop.anchor.contains(e.target)) closeChatPop(); });
+    window.addEventListener('resize', () => closeChatPop());
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeChatPop(true); });
+
+    function openChatRowMenu(btn, id) {
+      const c = chat.list.find(x => x.id === id);
+      if (!c) return;
+      const patch = body => chatApi(`/api/chats/${id}`, 'PATCH', body).then(loadChats).catch(() => {});
+      openChatPop(btn, [
+        { label: c.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => patch({ pinned: !c.pinned }) },
+        { label: 'Rename', icon: 'pencil', run: () => {
+          const title = prompt('Name for this chat:', c.title);
+          if (title && title.trim()) patch({ title: title.trim() });
+        } },
+        { label: 'Delete', icon: 'trash', danger: true, run: () => {
+          if (!confirm(`Delete "${c.title}" for good, with its messages and files?`)) return;
+          chatApi(`/api/chats/${id}`, 'DELETE').then(() => { if (chat.id === id) chatPage('home'); return loadChats(); }).catch(() => {});
+        } },
+      ]);
+    }
+
+    function openChatProjectMenu(btn) {
+      const current = chat.page === 'thread' ? (chat.data && chat.data.project_id) || null : chat.projectId;
+      const pick = id => {
+        if (chat.page === 'thread') chatApi(`/api/chats/${chat.id}`, 'PATCH', { project_id: id || 0 }).then(loadChats).catch(() => {});
+        else if (chat.page === 'project') chatPage(id ? 'project' : 'home', id);
+        else { chat.projectId = id; renderChatTop(); }
+      };
+      openChatPop(btn, [
+        { title: 'Project for this chat' },
+        { label: 'No project', checked: !current, run: () => pick(null) },
+        ...chat.projects.map(p => ({ label: p.name, checked: p.id === current, run: () => pick(p.id) })),
+        { label: 'New project', icon: 'plus', run: () => chatPage('projects') },
+      ]);
+    }
+
+    // ----- models -----
+    async function loadChatModels() {
+      let d;
+      try { d = await chatApi('/api/chat-models'); } catch { return; }
+      chat.groups = d.groups || [];
+      chat.fallback = d.default;
+      if (!chat.pick) { try { chat.pick = JSON.parse(localStorage.getItem('mcpt.chatModel')); } catch {} }
+      if (!findChatModel(chat.pick)) chat.pick = null; // no longer there
+      renderChatModel();
+    }
+    function findChatModel(p) {
+      return p ? chat.groups.flatMap(g => g.models).find(m => m.provider === p.provider && m.model === p.model) : null;
+    }
+    const currentChatModel = () => findChatModel(chat.pick) || chat.fallback;
+    function renderChatModel() {
+      const m = currentChatModel();
+      $('chatModelBtn').firstElementChild.textContent = m ? m.label : 'Choose a model';
+      updateChatSend();
+    }
+    async function openChatModelMenu(btn) {
+      if (chatPop && chatPop.anchor === btn) return closeChatPop();
+      await loadChatModels(); // a model may have been downloaded a minute ago
+      const now = currentChatModel();
+      openChatPop(btn, chat.groups.flatMap(g => [
+        { title: g.name },
+        ...(g.note ? [{ note: g.note }] : []),
+        ...g.models.map(m => ({ label: m.label, detail: m.detail, checked: now && m.provider === now.provider && m.model === now.model, run: () => {
+          chat.pick = { provider: m.provider, model: m.model };
+          try { localStorage.setItem('mcpt.chatModel', JSON.stringify(chat.pick)); } catch {}
+          renderChatModel();
+        } })),
+      ]));
+    }
+    // "claude-opus-5-6" -> "Claude Opus 5.6"
+    function modelName(m) {
+      const c = String(m || '').match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$/);
+      return c ? `Claude ${sentence(c[1])} ${c[2]}${c[3] ? '.' + c[3] : ''}` : ({ '': '', opus: 'Claude Opus', sonnet: 'Claude Sonnet', haiku: 'Claude Haiku' }[m || ''] ?? String(m).replace(/:latest$/, ''));
+    }
+
+    // ----- the conversation -----
+    async function openChat(id, quiet) {
+      const same = chat.page === 'thread' && chat.id === id;
+      if (!same) setChatPage('thread');
+      else { chat.seq++; if (chat.live) { chat.live.ctrl.abort(); chat.live = null; } }
+      const seq = chat.seq;
+      chat.id = id;
+      if (!same) { chat.data = null; $('chatBody').innerHTML = ''; }
+      renderChatList();
+      let data;
+      try { data = await chatApi(`/api/chats/${id}`); } catch { if (seq === chat.seq && !chat.data) chatPage('home'); return; }
+      if (seq !== chat.seq) return;
+      chat.data = data;
+      renderChatTop();
+      renderThread(!quiet);
+      if (data.running) followReply(id, seq);
+      updateChatSend();
+      if (!quiet && !narrowScreen()) $('chatInput').focus();
+    }
+
+    function chatFileChips(files) {
+      return files && files.length ? `<div class="chat-files">${files.map(f => f.mime.startsWith('image/')
+        ? `<button class="chat-file image" title="${escapeHtml(f.name)}" aria-label="Open ${escapeHtml(f.name)}" onclick="openChatFile(${Number(f.id)})"><img alt="" data-chat-image="${Number(f.id)}"></button>`
+        : `<button class="chat-file" title="${escapeHtml(f.name)}" onclick="openChatFile(${Number(f.id)})">${icon('file-text')}<span>${escapeHtml(f.name)}</span></button>`).join('')}</div>` : '';
+    }
+
+    function chatMessageHtml(m, i, last) {
+      const copy = `<button class="icon-btn" title="Copy" aria-label="Copy" data-copy-message="${i}">${icon('copy')}</button>`;
+      if (m.role === 'user') {
+        return `<div class="msg msg-user">${chatFileChips(m.files)}${m.content ? `<div class="msg-bubble">${escapeHtml(m.content)}</div><div class="msg-actions">${copy}</div>` : ''}</div>`;
+      }
+      const retry = last ? `<button class="icon-btn" title="Try again" aria-label="Try again" onclick="retryChat()">${icon('refresh')}</button>` : '';
+      return `<div class="msg">
+        ${m.thinking ? `<details class="msg-thinking"><summary>Thought process</summary><div>${escapeHtml(m.thinking)}</div></details>` : ''}
+        ${m.content ? `<div class="md">${renderMarkdown(m.content)}</div>` : ''}
+        ${m.error ? `<div class="msg-error" role="alert"${m.content ? ' style="margin-top:12px"' : ''}>${escapeHtml(m.error)}</div>` : ''}
+        <div class="msg-actions">${m.content ? copy : ''}${retry}<span class="msg-model">${escapeHtml(modelName(m.model))}${m.status === 'stopped' ? ' · stopped' : ''}</span></div>
+      </div>`;
+    }
+
+    const chatAtBottom = () => { const s = $('chatScroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 80; };
+    const chatToBottom = () => { const s = $('chatScroll'); s.scrollTop = s.scrollHeight; };
+
+    function renderThread(toBottom) {
+      const stick = toBottom || chatAtBottom();
+      const msgs = chat.data.messages;
+      const last = msgs[msgs.length - 1];
+      let html = msgs.map((m, i) => chatMessageHtml(m, i, i === msgs.length - 1)).join('');
+      if (last && last.role === 'user' && !chat.data.running) { // the server stopped before it could answer
+        html += `<div class="msg"><div class="msg-error">This message has no answer. <button class="sm-btn" onclick="retryChat()">Try again</button></div></div>`;
+      }
+      $('chatBody').innerHTML = html;
+      loadChatImages();
+      if (stick) chatToBottom();
+    }
+
+    // Shows the reply while the server writes it.
+    async function followReply(id, seq) {
+      const live = chat.live = { ctrl: new AbortController(), text: '', thinking: '' };
+      const box = document.createElement('div');
+      box.className = 'msg';
+      box.innerHTML = `<details class="msg-thinking" hidden><summary>Thinking…</summary><div></div></details><div class="md"></div><div class="msg-wait" role="status">${icon('spark')}<span></span></div>`;
+      const [think, md, wait] = box.children;
+      const label = wait.querySelector('span');
+      $('chatBody').appendChild(box);
+      chatToBottom();
+      const slow = setTimeout(() => { if (!live.text && !live.thinking) label.textContent = 'Waiting for the model. The first answer can take a minute while it loads'; }, 6000);
+
+      let drawn = 0, timer = null;
+      const draw = () => {
+        timer = null;
+        drawn = Date.now();
+        if (chat.live !== live) return;
+        const stick = chatAtBottom();
+        think.hidden = !live.thinking;
+        if (live.thinking) think.lastElementChild.textContent = live.thinking;
+        md.innerHTML = renderMarkdown(live.text);
+        if (live.text) { label.textContent = ''; think.firstElementChild.textContent = 'Thought process'; }
+        else if (live.thinking) label.textContent = '';
+        if (stick) chatToBottom();
+      };
+      let done = false;
+      try {
+        const res = await fetch(`/api/chats/${id}/stream`, { headers: getAuthHeaders(), signal: live.ctrl.signal });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!done) {
+          const { value, done: closed } = await reader.read();
+          if (closed) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop();
+          for (const f of frames) {
+            const data = f.split('\n').find(l => l.startsWith('data: '));
+            if (f.startsWith('event: done')) done = true;
+            else if (f.startsWith('event: delta') && data) {
+              const d = JSON.parse(data.slice(6));
+              live.text += d.text;
+              live.thinking += d.thinking;
+              if (!timer) timer = setTimeout(draw, Math.max(0, 60 - (Date.now() - drawn)));
+            }
+          }
+        }
+      } catch {}
+      clearTimeout(slow);
+      if (timer) { clearTimeout(timer); draw(); }
+      if (seq !== chat.seq || chat.live !== live) return; // the user went elsewhere
+      if (!done) await new Promise(r => setTimeout(r, 1500)); // connection lost: look again shortly
+      if (seq !== chat.seq) return;
+      chat.live = null;
+      let data;
+      try { data = await chatApi(`/api/chats/${id}`); } catch { updateChatSend(); return; }
+      if (seq !== chat.seq) return;
+      chat.data = data;
+      renderChatTop();
+      renderThread();
+      if (data.running) followReply(id, seq);
+      updateChatSend();
+    }
+
+    // ----- composer -----
+    function updateChatSend() {
+      const btn = $('chatSend');
+      const answering = chat.page === 'thread' && !!chat.live;
+      const name = answering ? 'Stop' : 'Send';
+      if (btn.title !== name) {
+        btn.title = name;
+        btn.setAttribute('aria-label', name);
+        btn.innerHTML = icon(answering ? 'stop' : 'arrow-up');
+      }
+      btn.classList.toggle('stop', answering);
+      const empty = !$('chatInput').value.trim() && !chat.files.length;
+      btn.disabled = answering ? false : chat.sending || empty;
+    }
+
+    function sizeChatInput() {
+      const t = $('chatInput');
+      t.style.height = 'auto';
+      t.style.height = `${t.scrollHeight}px`;
+      updateChatSend();
+    }
+
+    function chatSendOrStop() {
+      if (chat.page === 'thread' && chat.live) chatApi(`/api/chats/${chat.id}/stop`, 'POST').catch(() => {});
+      else sendChat();
+    }
+
+    async function sendChat() {
+      const input = $('chatInput');
+      const content = input.value.trim();
+      if (chat.sending || chat.live || (!content && !chat.files.length)) return;
+      const model = currentChatModel();
+      if (!model) { toast('There is no model to chat with yet. The model menu says how to set one up', 'error'); openChatModelMenu($('chatModelBtn')); return; }
+      stopDictation();
+      const files = chat.files;
+      chat.sending = true;
+      updateChatSend();
+      const seq = chat.seq;
+      let id = chat.page === 'thread' ? chat.id : null;
+      const isNew = !id;
+      try {
+        if (isNew) id = (await chatApi('/api/chats', 'POST', { title: content || files[0].name, project_id: chat.projectId })).id;
+        await chatApi(`/api/chats/${id}/messages`, 'POST', { content, provider: model.provider, model: model.model,
+          files: files.map(({ name, mime, data }) => ({ name, mime, data })) });
+      } catch { // the error is on screen; the message stays in the box
+        if (isNew && id) chatApi(`/api/chats/${id}`, 'DELETE').catch(() => {});
+        chat.sending = false;
+        updateChatSend();
+        return;
+      }
+      if (input.value.trim() === content) input.value = '';
+      chat.files = chat.files.filter(f => !files.includes(f));
+      files.forEach(f => f.url && URL.revokeObjectURL(f.url));
+      chat.sending = false;
+      renderChatFiles();
+      sizeChatInput();
+      if (seq === chat.seq) await openChat(id);
+      loadChats();
+    }
+
+    async function retryChat() {
+      const model = currentChatModel();
+      if (!model || chat.live || chat.sending) return;
+      chat.sending = true;
+      const id = chat.id;
+      try { await chatApi(`/api/chats/${id}/retry`, 'POST', { provider: model.provider, model: model.model }); }
+      catch { return; } finally { chat.sending = false; }
+      if (chat.id === id) openChat(id);
+    }
+
+    function renderChatFiles() {
+      $('chatFiles').innerHTML = chat.files.map((f, i) => {
+        const x = `<button class="icon-btn" aria-label="Remove ${escapeHtml(f.name)}" onclick="removeChatFile(${i})">${icon('x')}</button>`;
+        return f.url ? `<div class="chat-file image" title="${escapeHtml(f.name)}"><img alt="${escapeHtml(f.name)}" src="${f.url}">${x}</div>`
+          : `<div class="chat-file" title="${escapeHtml(f.name)}">${icon('file-text')}<span>${escapeHtml(f.name)}</span>${x}</div>`;
+      }).join('');
+      updateChatSend();
+    }
+    function removeChatFile(i) {
+      const [f] = chat.files.splice(i, 1);
+      if (f && f.url) URL.revokeObjectURL(f.url);
+      renderChatFiles();
+      $('chatInput').focus();
+    }
+
+    // Large photos are scaled down here: models look at about 1568 px anyway.
+    async function shrinkImage(file) {
+      if (file.type === 'image/gif') return file;
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size < 3 * 1024 * 1024) return file;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * scale));
+      c.height = Math.max(1, Math.round(bmp.height * scale));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const small = type => new Promise(r => c.toBlob(r, type, 0.88));
+      const out = await small(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png');
+      return out && out.size < 3 * 1024 * 1024 ? out : await small('image/jpeg');
+    }
+    const blobToBase64 = blob => new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+
+    async function addChatFiles(list) {
+      for (const file of [...list]) {
+        if (chat.files.length >= 10) { toast('Attach at most 10 files to one message', 'error'); break; }
+        const image = CHAT_IMAGE_TYPES.includes(file.type);
+        try {
+          const blob = image ? await shrinkImage(file) : file;
+          if (!blob.size) { toast(`${file.name} is empty`, 'error'); continue; }
+          if (!image && file.size > 512 * 1024) { toast(`${file.name} is too large (text files up to 512 KB)`, 'error'); continue; }
+          if (!image && new Uint8Array(await file.arrayBuffer()).includes(0)) { toast(`${file.name} can't be attached: use an image (PNG, JPEG, GIF, WebP) or a text file`, 'error'); continue; }
+          chat.files.push({ name: file.name || 'image.png', mime: blob.type, data: await blobToBase64(blob), url: image ? URL.createObjectURL(blob) : null });
+          renderChatFiles();
+        } catch { toast(`${file.name} could not be read`, 'error'); }
+      }
+      $('chatInput').focus();
+    }
+
+    // ----- dictation: the browser's own speech recognition -----
+    let dictation = null;
+    function stopDictation() { if (dictation) { const d = dictation; dictation = null; d.abort(); showDictation(false); } }
+    function showDictation(on) { $('chatMic').classList.toggle('listening', on); $('chatMic').setAttribute('aria-pressed', String(on)); }
+    function toggleDictation() {
+      if (dictation) { dictation.stop(); return; }
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Speech) return toast('This browser has no speech input. Chrome and Edge have it', 'error');
+      const rec = new Speech();
+      const input = $('chatInput');
+      const before = input.value && !/\s$/.test(input.value) ? input.value + ' ' : input.value;
+      rec.lang = navigator.language || 'en-US';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = e => {
+        if (dictation !== rec) return;
+        input.value = before + [...e.results].map(r => r[0].transcript).join('');
+        sizeChatInput();
+      };
+      rec.onerror = e => {
+        if (e.error === 'aborted' || e.error === 'no-speech') return;
+        toast(e.error === 'not-allowed' || e.error === 'service-not-allowed'
+          ? (window.isSecureContext ? 'The browser blocked the microphone. Allow it for this page and try again'
+            : 'Browsers can block the microphone on plain http addresses. Open the dashboard on http://localhost or over https')
+          : `Speech input failed (${e.error})`, 'error', 7000);
+      };
+      rec.onend = () => { if (dictation === rec) { dictation = null; showDictation(false); input.focus(); } };
+      try { rec.start(); } catch { return toast('Speech input could not start', 'error'); }
+      dictation = rec;
+      showDictation(true);
+      try {
+        if (!localStorage.getItem('mcpt.micNote')) {
+          localStorage.setItem('mcpt.micNote', '1');
+          toast('Your browser turns speech into text. Depending on the browser, the audio goes to its maker\'s servers', 'info', 9000);
+        }
+      } catch {}
+    }
+
+    $('chatInput').addEventListener('input', sizeChatInput);
+    $('chatInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
+    });
+    $('chatInput').addEventListener('paste', e => {
+      const files = [...e.clipboardData.files];
+      if (files.length) { e.preventDefault(); addChatFiles(files); }
+    });
+    $('chatFileInput').addEventListener('change', e => { addChatFiles(e.target.files); e.target.value = ''; });
+    ['dragover', 'dragleave', 'drop'].forEach(type => $('chatMain').addEventListener(type, e => {
+      if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault();
+      $('chatMain').classList.toggle('dropping', type === 'dragover');
+      if (type === 'drop') addChatFiles(e.dataTransfer.files);
+    }));
+    $('chatBody').addEventListener('click', e => {
+      const code = e.target.closest('[data-copy-code]');
+      if (code) return copyText(code.closest('.code-block').querySelector('code').textContent);
+      const msg = e.target.closest('[data-copy-message]');
+      if (msg && chat.data) copyText(chat.data.messages[msg.dataset.copyMessage].content);
+    });
+
+    /* ===========================
        SEARCH, MODALS & INIT
        =========================== */
     function handleSearch() {
@@ -2093,7 +3045,6 @@ to call report_live_activity before each step.
       fetchTelemetry();
       loadTasks();
       loadReminders();
-      loadProjects();
       loadSchedules();
       loadDevices();
       loadVMs();
@@ -2102,6 +3053,9 @@ to call report_live_activity before each step.
       loadNLIPPeers();
       loadNLIPSessions();
       loadNLIPConsent();
+      loadChats();
+      loadChatProjects();
+      loadChatModels();
     }
 
     document.addEventListener('keydown', e => {
