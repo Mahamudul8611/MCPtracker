@@ -25,6 +25,7 @@ type App struct {
 	limiter  *rateLimiter       // ECMA-434 7.2.5 throttling
 	replay   *replayCache       // G6: nonces already used
 	claude   *claudeRunRegistry // v4.4: one-time secrets of running Claude Code tasks
+	chats    *chatRegistry      // v4.6: chat replies being written
 }
 
 func NewApp(cfg Config, store *Store) *App {
@@ -41,6 +42,7 @@ func NewApp(cfg Config, store *Store) *App {
 	a.limiter = newRateLimiter(cfg.RateLimitPerMinute)
 	a.replay = newReplayCache()
 	a.claude = newClaudeRunRegistry()
+	a.chats = newChatRegistry()
 
 	mode := cfg.NLIPConsentMode
 	if !validConsentModes[mode] {
@@ -62,6 +64,7 @@ func NewApp(cfg Config, store *Store) *App {
 
 // Start launches background workers. They stop when ctx is cancelled.
 func (a *App) Start(ctx context.Context) {
+	a.chats.setBase(ctx)
 	a.platform.SampleCPU()
 	go every(ctx, 2*time.Second, a.platform.SampleCPU)
 	go every(ctx, a.cfg.TelemetryEvery, func() {

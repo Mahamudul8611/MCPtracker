@@ -29,7 +29,7 @@ body:
     attributes:
       label: MCPTRACKER version
       description: Run the binary with `version`, for example `./mcptracker-linux-amd64 version`.
-      placeholder: 4.5.3
+      placeholder: 4.6.0
     validations:
       required: true
   - type: dropdown

@@ -621,6 +621,8 @@ func (a *App) middleware(next http.Handler) http.Handler {
 			limit := int64(1 << 20)
 			if strings.Contains(r.URL.Path, "nlip") { // NLIP carries attachments
 				limit = 8 << 20
+			} else if strings.HasPrefix(r.URL.Path, "/api/chats/") { // so do chats
+				limit = chatBodyLimit
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}

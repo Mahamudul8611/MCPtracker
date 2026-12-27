@@ -20,4 +20,4 @@ body:
     id: version
     attributes:
       label: MCPTRACKER version (optional)
-      placeholder: 4.5.3
+      placeholder: 4.6.0

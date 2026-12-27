@@ -23,7 +23,7 @@
 
 ## Overview
 
-**MCPTRACKER v4.5** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
+**MCPTRACKER v4.6** is a self-hosted, single-binary universal client and control plane for AI agents built on the **Natural Language Interaction Protocol (NLIP — ECMA-430 & ECMA-431)** and the **Model Context Protocol (MCP)**.
 
 Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enables operators to discover arbitrary NLIP-compliant agents across languages and runtimes, inspect their authentication posture and advertised capabilities, maintain stateful multi-turn sessions with mandatory correlation token echoing, exchange multimodal payloads (`text`, `structured`, `binary`, `location`), and enforce human-in-the-loop **SafeOSE Consent Gates** before external agents can inspect or control host infrastructure.
 
@@ -54,6 +54,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 ### 4. Fleet & Infrastructure Control Plane
 * **Multi-Provider AI Dispatch (`/api/muse/dispatch`):** Routes prompts to local **Ollama** models, Meta model APIs, OpenAI-compatible endpoints, **Claude** (Claude Code or the Anthropic API) or a **local open model** (Ollama with tools, v4.5), which can run commands on this device after you approve each one, or an offline deterministic device-state engine.
 * **Hypervisors & Orchestration:** Lists and controls **KVM (`virsh`)**, **VirtualBox (`VBoxManage`)**, **VMware (`vmrun`)**, **Docker containers**, and **Kubernetes pods** from one offline-capable UI.
+* **Chats (`/api/chats`, v4.6):** A chat page that streams answers from any open model in Ollama, from **Claude** through your Claude Code sign-in, or from the Claude API. Switch model mid-chat, attach images and text files, and group chats in projects. Chats only write text: they can't run commands. See [docs/CHATS.md](docs/CHATS.md).
 * **Operations Suite:** Built-in task board, due-time reminders with browser notifications, projects, cron scheduler, and multi-device LAN ping monitor backed by SQLite.
 
 ---
@@ -62,7 +63,7 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
 
 ```text
 +-----------------------------------------------------------------------------------+
-|                     BROWSER CLIENT (MCPTRACKER v4.5 Web UI)                       |
+|                     BROWSER CLIENT (MCPTRACKER v4.6 Web UI)                       |
 |  [Agent Selector & URL Bar]  [Capability & Lock Badges]  [Multi-Turn Session Tabs]|
 |  [Multimodal Composer: Text / JSON / Binary / Geo]  [Sticky SafeOSE Consent Dock] |
 +-----------------------------------------+-----------------------------------------+
@@ -128,6 +129,9 @@ mcptracker/
 ├── ai.go                   # AI provider router (Ollama, OpenAI-compatible, Claude, offline fallback)
 ├── claude.go               # Claude Code / Claude API providers and the command approval flow
 ├── local_agent.go          # Local open model (Ollama) that runs tasks with the same approval flow
+├── chats.go                # Chats: storage, API and the live reply stream
+├── chat_models.go          # Chats: Ollama, Claude Code and Claude API
+├── docs/CHATS.md           # Chats guide
 ├── docs/LOCAL-MODEL.md     # Local model guide
 ├── docs/CONNECT-DEVICES.md # Connect two devices, and update them
 ├── docs/presentation/      # Slide deck (LaTeX Beamer source + PDF)
@@ -318,7 +322,11 @@ In the dashboard, pick **Local model** and **This device**, then dispatch a task
 
 A 9B model is good at clear, step-by-step device tasks (check this, find that, restart a service, tidy a folder). For long, open-ended work it is weaker than Claude, so keep tasks concrete.
 
-### 8. Connect two devices
+### 8. Chat with your models
+
+Open **Chats** at the top of the left menu, pick a model under the message box and write. Models you downloaded with `ollama pull` show up by themselves, and Claude works with the Claude Code sign-in from step 6. Guide: **[docs/CHATS.md](docs/CHATS.md)**.
+
+### 9. Connect two devices
 
 Two devices that run MCPTRACKER, such as a Windows PC and a Raspberry Pi, can send each other messages and requests. Follow the step by step guide, with pictures and fixes for common errors: **[docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md)**.
 
