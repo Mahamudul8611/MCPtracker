@@ -40,7 +40,7 @@ The microphone uses your browser's own speech recognition, which works in Chrome
 
 * **Recents** lists your chats. The **...** button on a chat pins, renames or deletes it.
 * **Search** looks in titles and messages.
-* **Projects** are the same projects as in the main menu. Open one to see its chats or start one in it, or use the **Project** button under the message box. The model is told the project's name and description. Deleting a project keeps its chats.
+* **Projects** live here, not in the main menu. Projects you made before v4.6 are still there. Create, open or delete one on this page. Open one to see its chats or start one in it, or use the **Project** button under the message box. The model is told the project's name and description. Deleting a project keeps its chats.
 * **Your library** collects the files you attached and the code the models wrote.
 
 ## What a chat can't do

@@ -484,6 +484,8 @@
 
     .chat-page-title { margin: 8px 0 20px; font: 400 28px/1.25 var(--serif); }
     .chat-result { width: 100%; display: block; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }
+    .chat-project { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+    .chat-project .chat-result { flex: 1; min-width: 0; border-bottom: 0; }
     .chat-result:hover { background: var(--surface); }
     .chat-result b { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
     .chat-result small { font-size: 12px; color: var(--text-3); }
@@ -606,7 +608,6 @@
           <button class="nav-btn" onclick="switchView('progress', this)" title="In progress"><svg class="icon"><use href="#i-loader"/></svg><span class="nav-label">In progress</span><span id="badge-progress" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('complete', this)" title="Completed"><svg class="icon"><use href="#i-check-circle"/></svg><span class="nav-label">Completed</span><span id="badge-complete" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('reminders', this)" title="Reminders"><svg class="icon"><use href="#i-bell"/></svg><span class="nav-label">Reminders</span><span id="badge-reminders" class="nav-badge">0</span></button>
-          <button class="nav-btn" onclick="switchView('projects', this)" title="Projects"><svg class="icon"><use href="#i-folder"/></svg><span class="nav-label">Projects</span><span id="badge-projects" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('schedule', this)" title="Schedules"><svg class="icon"><use href="#i-clock"/></svg><span class="nav-label">Schedules</span><span id="badge-schedule" class="nav-badge">0</span></button>
           <button class="nav-btn" onclick="switchView('devices', this)" title="Devices"><svg class="icon"><use href="#i-server"/></svg><span class="nav-label">Devices</span><span id="badge-devices" class="nav-badge">0</span></button>
 
@@ -746,15 +747,6 @@
             <button class="custom-btn btn-secondary" onclick="createReminder()">Add reminder</button>
           </div>
           <div id="reminderList" class="card-list"></div>
-        </section>
-
-        <section id="view-projects" class="view-section">
-          <div class="section-header"><h1 class="section-title">Projects</h1></div>
-          <div class="action-row">
-            <input type="text" id="projectName" class="custom-input" placeholder="Project name" onkeydown="if(event.key==='Enter') createProject()" aria-label="Project name" />
-            <button class="custom-btn btn-secondary" onclick="createProject()">Create project</button>
-          </div>
-          <div id="projectList" class="card-list"></div>
         </section>
 
         <section id="view-schedule" class="view-section">
@@ -1007,7 +999,6 @@
 
       if (['tasks', 'progress', 'complete'].includes(viewName)) loadTasks();
       if (viewName === 'reminders') loadReminders();
-      if (viewName === 'projects') loadProjects();
       if (viewName === 'schedule') loadSchedules();
       if (viewName === 'devices') loadDevices();
       if (viewName === 'vms') loadVMs();
@@ -1029,7 +1020,7 @@
     // made anywhere (other tabs, AI models, schedules), telemetry and reminders.
     let streamConnected = false;
     const changeHandlers = {
-      tasks: () => loadTasks(), reminders: () => loadReminders(), projects: () => { loadProjects(); loadChatProjects(); },
+      tasks: () => loadTasks(), reminders: () => loadReminders(), projects: () => loadChatProjects(),
       schedules: () => loadSchedules(), devices: () => loadDevices(),
       vms: () => loadVMs(), containers: () => loadContainers(), pods: () => loadPods(),
       nlip_peers: () => loadNLIPPeers(), nlip_sessions: () => loadNLIPSessions(), nlip_consent: () => loadNLIPConsent(),
@@ -1786,7 +1777,7 @@ to call report_live_activity before each step.
     });
 
     /* ===========================
-       TASKS, REMINDERS, PROJECTS, SCHEDULES, DEVICES
+       TASKS, REMINDERS, SCHEDULES, DEVICES
        =========================== */
     async function loadTasks() {
       try {
@@ -1888,28 +1879,6 @@ to call report_live_activity before each step.
 
     async function deleteItem(kind, id) {
       try { await apiFetch(`/api/${kind}/${id}`, { method: 'DELETE' }); } catch {}
-    }
-
-    async function loadProjects() {
-      try {
-        const list = await (await apiFetch('/api/projects')).json();
-        document.getElementById('badge-projects').textContent = list.length;
-        document.getElementById('projectList').innerHTML = list.length ? list.map(p => `
-          <div class="item-card">
-            <div class="item-details"><h4>${escapeHtml(p.name)}</h4>${p.description ? `<p>${escapeHtml(p.description)}</p>` : ''}</div>
-            <button class="sm-btn icon-only btn-danger" onclick="deleteItem('projects', ${Number(p.id)})" title="Delete project" aria-label="Delete project">${icon('trash')}</button>
-          </div>
-        `).join('') : '<div class="empty-msg">No projects yet.</div>';
-      } catch {}
-    }
-
-    async function createProject() {
-      const name = document.getElementById('projectName').value.trim();
-      if (!name) return;
-      try {
-        await apiFetch('/api/projects', { method: 'POST', body: JSON.stringify({ name }) });
-        document.getElementById('projectName').value = '';
-      } catch {}
     }
 
     async function loadSchedules() {
@@ -2505,7 +2474,8 @@ to call report_live_activity before each step.
       const box = $('chatProjectCards');
       if (box) box.innerHTML = chat.projects.map(p => {
         const n = chat.list.filter(c => c.project_id === p.id).length;
-        return `<button class="chat-result" onclick="chatPage('project', ${Number(p.id)})"><b>${escapeHtml(p.name)}</b><small>${n} chat${n === 1 ? '' : 's'}${p.description ? ' · ' + escapeHtml(p.description) : ''}</small></button>`;
+        return `<div class="chat-project"><button class="chat-result" onclick="chatPage('project', ${Number(p.id)})"><b>${escapeHtml(p.name)}</b><small>${n} chat${n === 1 ? '' : 's'}${p.description ? ' · ' + escapeHtml(p.description) : ''}</small></button>
+          <button class="sm-btn icon-only btn-danger" onclick="deleteChatProject(${Number(p.id)})" title="Delete project" aria-label="Delete project ${escapeHtml(p.name)}">${icon('trash')}</button></div>`;
       }).join('') || '<div class="empty-msg">No projects yet.</div>';
     }
 
@@ -2524,6 +2494,10 @@ to call report_live_activity before each step.
         await loadChatProjects();
         chatPage('project', p.id);
       } catch {}
+    }
+
+    function deleteChatProject(id) {
+      if (confirm(`Delete the project "${chatProjectName(id)}"? Its chats are kept.`)) deleteItem('projects', id);
     }
 
     // ----- library -----
@@ -3071,7 +3045,6 @@ to call report_live_activity before each step.
       fetchTelemetry();
       loadTasks();
       loadReminders();
-      loadProjects();
       loadSchedules();
       loadDevices();
       loadVMs();
