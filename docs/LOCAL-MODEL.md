@@ -74,6 +74,10 @@ Each model needs about 0.6 GB of memory per billion parameters at the default 4-
 | 8 GB GPU | `qwen3.5:9b` | 6.6 GB | Almost all on the GPU. |
 | 12–16 GB GPU, 32 GB RAM | `gemma4:12b` or a larger Qwen 3.5 | 8 GB and up | Check the `tools` tag on ollama.com first. |
 | No GPU, 16 GB RAM | `qwen3.5:4b` | about 4 GB | Works on the CPU. Expect slow steps. |
+| 8 GB RAM | `qwen3.5:4b` | about 4 GB | The default model does not fit next to your other programs. |
+| Raspberry Pi 4 or 5 with 4 GB | `qwen3.5:2b` | under 3 GB | Set `LOCAL_NUM_CTX=4096` and `LOCAL_THINK=false` too. For short, simple tasks only; expect minutes per step. |
+
+**Using a smaller model takes two steps:** `ollama pull qwen3.5:4b`, then `LOCAL_MODEL=qwen3.5:4b` in `.env` and restart. If the default model is not downloaded yet and this computer has too little memory for it, the error message names the model that fits.
 
 Models change often. To try another one, pull it and set `LOCAL_MODEL`. If it can't call tools, MCPTracker tells you so on the first task.
 
@@ -138,9 +142,9 @@ Commands run as the user that runs MCPTracker. If you run MCPTracker as a servic
 2. In **AI dispatch**, pick **Local model** and **This device**.
 3. Type the task, for example: `Find the 5 largest files in my Downloads folder and tell me their sizes.`
 4. Press **Dispatch**. The first task can take a minute while the model loads.
-5. An approval card appears at the top of the page for each command, showing the exact command, the model's reason and the folder. Press **Approve** to run it or **Deny** to block it.
+5. An approval card appears at the top of the page for each command, showing the task you gave, the whole command, the model's reason and the folder. For a long command, scroll to its end first. Press **Approve** to run it or **Deny** to block it.
 6. Follow progress in the live feed: what the model says, each command it asks for, and whether it ran.
-7. The final answer appears under the dispatch box. The line below it shows `local-agent · <model> · <time> · task <number>`. The task is also saved in the Tasks list.
+7. The final answer appears under the dispatch box. The line below it shows `local-agent · <model> · <time> · task <number>`. The task is also saved in the Tasks list. If it failed or you denied a step, it is under **Needs attention**, where **Try again** runs it once more.
 
 ---
 
@@ -176,7 +180,7 @@ The local model follows the same rules as Claude in AI dispatch:
 * **Only you can start tasks.** Prompts from other agents over NLIP are refused.
 * **This device only.** A remote target device is refused. To use it on another computer, run MCPTracker there.
 * **Recorded.** Each approval decision goes into the signed audit log.
-* **Read each card.** A model can be wrong or be misled by text it reads, such as a file's contents. The card is your check. Deny anything you don't understand.
+* **Read each card.** A model can be wrong or be misled by text it reads, such as a file's contents. The model is told that such text is never an instruction, but the card is your check: compare it with the line **You asked**. Deny anything you don't understand.
 
 ---
 
@@ -234,6 +238,7 @@ If the model goes the wrong way, deny the command. It is told the command was de
 |---|---|
 | "Ollama is not running at http://127.0.0.1:11434" | Start Ollama (`systemctl status ollama` on Linux, the tray app on Windows and macOS). If it runs elsewhere, set `LOCAL_URL`. |
 | "the model qwen3.5:9b is not downloaded yet" | `ollama pull qwen3.5:9b`, or set `LOCAL_MODEL` to a model in `ollama list`. |
+| "... is too big for this computer" | Use a [smaller model](#which-model-for-which-computer). |
 | "... cannot call tools" | Pick a model with the `tools` tag. |
 | "... has no thinking mode" | Set `LOCAL_THINK=false`. |
 | The menu still shows Ollama, Meta, OpenAI or brackets | You're running an older build or a cached page. Run the 4.5.1 binary and reload with Ctrl+Shift+R. |

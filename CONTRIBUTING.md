@@ -17,13 +17,13 @@ Never post access tokens, API keys, your `.env` file or `mcptracker.token`. Remo
 You need [Go](https://go.dev/dl) 1.27.4 or newer (see `go.mod`). No C compiler is needed.
 
 ```bash
-git clone https://github.com/Mahamudul8611/MCPtracker.git
+git clone --depth 1 https://github.com/Mahamudul8611/MCPtracker.git   # leave out --depth 1 for the whole history (large)
 cd MCPtracker
-HOST=127.0.0.1 go run .
+go run .
 ```
 
-Then open http://localhost:3000. `HOST=127.0.0.1` keeps the server on your own computer, so no token is needed.
-In Windows PowerShell, run `$env:HOST="127.0.0.1"; go run .` instead.
+Then open http://localhost:3000 and paste the token from the file `mcptracker.token` in this folder. Only your own
+computer can connect.
 
 The dashboard is the single file `web/index.html`, which is built into the binary. Restart the server to see changes to
 it. The README lists [what each file does](README.md#repository-structure).
@@ -45,7 +45,15 @@ it. The README lists [what each file does](README.md#repository-structure).
 
 7. Open a pull request and fill in the template.
 
-Do not commit rebuilt `mcptracker-*` binaries. The maintainer rebuilds them for each release.
+Do not commit `mcptracker-*` binaries. GitHub builds them from the source.
+
+## Make a release (maintainer)
+
+1. Set `AppVersion` in `main.go`, add a changelog, and merge.
+2. Tag that commit on `main` and push the tag: `git tag v4.7.0 && git push origin v4.7.0`.
+
+`.github/workflows/release.yml` then runs the tests, builds every platform and publishes the release with checksums. It
+stops if the tag does not match `AppVersion`.
 
 ## Project rules
 
