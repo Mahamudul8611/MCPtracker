@@ -42,17 +42,20 @@ func isLoopbackHost(h string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// ensureToken implements G1. A server bound to a network address always has
-// a token: MCPTRACKER_TOKEN if set, otherwise one generated once and kept in
-// mcptracker.token next to the database (mode 0600). Only loopback-only
-// servers, or MCPTRACKER_INSECURE_NO_AUTH=1, run without one.
+// minTokenLength is the shortest operator token accepted. Generated ones have 48
+// characters.
+const minTokenLength = 16
+
+// ensureToken implements G1. The server always has a token, also when only
+// this computer can reach it: MCPTRACKER_TOKEN if set, otherwise one generated
+// once and kept in mcptracker.token next to the database (mode 0600). Only
+// MCPTRACKER_INSECURE_NO_AUTH=1 runs without one.
 func ensureToken(cfg *Config) error {
 	if cfg.Token != "" {
+		if n := len(cfg.Token); n < minTokenLength {
+			return fmt.Errorf("MCPTRACKER_TOKEN is too short to be safe (%d characters, at least %d are needed). Set a longer one, for example from `openssl rand -hex 24`, or remove it and one is generated for you", n, minTokenLength)
+		}
 		cfg.TokenSource = "env"
-		return nil
-	}
-	if isLoopbackHost(cfg.Host) {
-		cfg.TokenSource = "none (loopback only)"
 		return nil
 	}
 	if cfg.InsecureNoAuth {
@@ -62,6 +65,9 @@ func ensureToken(cfg *Config) error {
 	path := filepath.Join(dataDir(*cfg), "mcptracker.token")
 	if b, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(b)) != "" {
 		cfg.Token = strings.TrimSpace(string(b))
+		if n := len(cfg.Token); n < minTokenLength {
+			return fmt.Errorf("the token in %s is too short to be safe (%d characters, at least %d are needed). Delete that file and a new one is generated", path, n, minTokenLength)
+		}
 		cfg.TokenSource = "file " + path
 		return nil
 	}
@@ -70,12 +76,12 @@ func ensureToken(cfg *Config) error {
 		return err
 	}
 	if err := os.WriteFile(path, []byte(tok+"\n"), 0o600); err != nil {
-		return fmt.Errorf("no MCPTRACKER_TOKEN is set and the generated token could not be saved to %s: %w (set MCPTRACKER_TOKEN, or HOST=127.0.0.1)", path, err)
+		return fmt.Errorf("no MCPTRACKER_TOKEN is set and the generated token could not be saved to %s: %w (set MCPTRACKER_TOKEN)", path, err)
 	}
 	cfg.Token = tok
 	cfg.TokenSource = "generated " + path
 	log.Printf("[mcptracker] No MCPTRACKER_TOKEN was set, so an access token was generated and saved to %s", path)
-	log.Printf("[mcptracker] Read it with:  cat %s   and paste it into the dashboard's Token setting.", path)
+	log.Printf("[mcptracker] Open that file and paste its content into the dashboard when it asks for the access token.")
 	return nil
 }
 
@@ -110,6 +116,7 @@ func setupTLS(cfg *Config) (*tls.Config, error) {
 		return nil, errors.New("certificate file holds no certificate")
 	}
 	cfg.TLSEnabled = true
+	cfg.TLSLeaf, _ = x509.ParseCertificate(cert.Certificate[0])
 	cfg.TLSFingerprint = certFingerprint(cert.Certificate[0])
 	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}, nil
 }

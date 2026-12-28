@@ -10,6 +10,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"log"
 )
 
 type ServerIdentity struct {
@@ -20,7 +22,18 @@ type ServerIdentity struct {
 func loadOrCreateIdentity(s *Store) (*ServerIdentity, error) {
 	row, err := s.QueryOne("SELECT value FROM server_settings WHERE key = 'identity_ed25519_seed'")
 	if err == nil {
-		if seed, derr := base64.StdEncoding.DecodeString(toString(row["value"])); derr == nil && len(seed) == ed25519.SeedSize {
+		stored := toString(row["value"])
+		plain, oerr := openSecret(stored)
+		if oerr != nil {
+			return nil, fmt.Errorf("the stored server identity key can't be opened by this user account: %w", oerr)
+		}
+		if seed, derr := base64.StdEncoding.DecodeString(plain); derr == nil && len(seed) == ed25519.SeedSize {
+			if sealed, serr := sealSecret(plain); serr == nil && sealed != plain && stored == plain {
+				// Written before v4.7: encrypt it now, keeping the same key.
+				if _, err := s.Exec("UPDATE server_settings SET value = ? WHERE key = 'identity_ed25519_seed'", sealed); err != nil {
+					log.Printf("[mcptracker] WARNING: could not encrypt the stored server identity key: %v", err)
+				}
+			}
 			priv := ed25519.NewKeyFromSeed(seed)
 			return &ServerIdentity{priv: priv, Pub: priv.Public().(ed25519.PublicKey)}, nil
 		}
@@ -33,7 +46,11 @@ func loadOrCreateIdentity(s *Store) (*ServerIdentity, error) {
 	if _, err := rand.Read(seed); err != nil {
 		return nil, err
 	}
-	if _, err := s.Exec("INSERT INTO server_settings (key, value) VALUES ('identity_ed25519_seed', ?)", base64.StdEncoding.EncodeToString(seed)); err != nil {
+	stored, err := sealSecret(base64.StdEncoding.EncodeToString(seed))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.Exec("INSERT INTO server_settings (key, value) VALUES ('identity_ed25519_seed', ?)", stored); err != nil {
 		return nil, err
 	}
 	priv := ed25519.NewKeyFromSeed(seed)

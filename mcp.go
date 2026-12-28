@@ -327,9 +327,9 @@ func (a *App) callTool(ctx context.Context, name string, args map[string]any, ca
 				if !validTaskStatus[status] {
 					return nil, fmt.Errorf("invalid status %q", status)
 				}
-				return a.store.Query("SELECT id, title, status, priority, result, updated_at FROM tasks WHERE status = ? ORDER BY id DESC LIMIT 100", status)
+				return a.store.Query("SELECT id, title, status, COALESCE(outcome, '') AS outcome, priority, result, updated_at FROM tasks WHERE status = ? ORDER BY id DESC LIMIT 100", status)
 			}
-			return a.store.Query("SELECT id, title, status, priority, result, updated_at FROM tasks ORDER BY id DESC LIMIT 100")
+			return a.store.Query("SELECT id, title, status, COALESCE(outcome, '') AS outcome, priority, result, updated_at FROM tasks ORDER BY id DESC LIMIT 100")
 		})
 	case "create_task":
 		title := str(args, "title")

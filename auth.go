@@ -38,6 +38,7 @@ type Caller struct {
 	AgentID int64
 	Scopes  map[string]bool
 	Policy  map[string]string // NLIP action -> allow | consent | deny
+	run     *taskRun          // the AI task this caller works on, if any
 	PubKey  ed25519.PublicKey // optional: frames must then carry an Ed25519 signature
 }
 
@@ -77,7 +78,11 @@ func (a *App) bearerToken(r *http.Request) string {
 // token is missing, wrong or revoked.
 func (a *App) authenticate(r *http.Request) (*Caller, bool) {
 	got := a.bearerToken(r)
-	if got != "" && a.cfg.Token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(a.cfg.Token)) == 1 {
+	// While an address is blocked for guessing, the operator token is not even
+	// compared, so a lucky guess gains nothing. Agent tokens and run secrets
+	// are long random values that can't be guessed, so they keep working.
+	blocked := a.guesses.blockedFor(clientKey(r)) > 0
+	if got != "" && !blocked && a.cfg.Token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(a.cfg.Token)) == 1 {
 		return operatorCaller, true
 	}
 	if got != "" {
@@ -91,8 +96,8 @@ func (a *App) authenticate(r *http.Request) (*Caller, bool) {
 		}
 	}
 	if a.cfg.Token == "" && got == "" {
-		// No token configured: only possible on loopback or with the explicit
-		// MCPTRACKER_INSECURE_NO_AUTH opt-out (G1). Same behaviour as before.
+		// No token configured: only possible with the explicit
+		// MCPTRACKER_INSECURE_NO_AUTH opt-out (G1).
 		return operatorCaller, true
 	}
 	return nil, false
@@ -546,6 +551,87 @@ func remoteIP(r *http.Request) string {
 	return h
 }
 
+// ---------- blocking token guesses ----------
+
+const (
+	guessLimit    = 10               // different wrong tokens from one address...
+	guessWindow   = 10 * time.Minute // ...within this time...
+	guessBlockFor = time.Minute      // ...block that address this long
+)
+
+// guessGuard blocks an address for a short time after repeated wrong tokens.
+// It counts different tokens: a program that keeps sending one outdated token
+// is not guessing, and must not lock the owner out of the same computer. (A
+// flood of the same token is stopped by the rate limit, which also blocks.)
+// Requests without a token never count, so a web page can't cause a block.
+type guessGuard struct {
+	mu  sync.Mutex
+	now func() time.Time
+	by  map[string]*guessState
+}
+
+type guessState struct {
+	first time.Time
+	tried map[string]bool // token hashes
+	until time.Time
+}
+
+func newGuessGuard() *guessGuard { return &guessGuard{now: time.Now, by: map[string]*guessState{}} }
+
+// blockedFor is the time left on a block, or 0.
+func (g *guessGuard) blockedFor(key string) time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if s := g.by[key]; s != nil {
+		return max(0, s.until.Sub(g.now()))
+	}
+	return 0
+}
+
+// wrong records a wrong token. flood blocks at once.
+func (g *guessGuard) wrong(key, token string, flood bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	s := g.by[key]
+	if s != nil && s.until.After(now) {
+		return // tries during a block don't make it longer
+	}
+	if s == nil || !s.until.IsZero() || now.Sub(s.first) > guessWindow {
+		if len(g.by) >= 10000 { // bounded memory: drop what no longer matters
+			for k, old := range g.by {
+				if !old.until.After(now) {
+					delete(g.by, k)
+				}
+			}
+		}
+		s = &guessState{first: now, tried: map[string]bool{}}
+		g.by[key] = s
+	}
+	s.tried[hashToken(token)] = true
+	if flood || len(s.tried) >= guessLimit {
+		s.until = now.Add(guessBlockFor)
+	}
+}
+
+// clientKey is the address that guesses are counted for. An IPv6 device can
+// change its address freely inside its /64 network, so that counts as one.
+func clientKey(r *http.Request) string {
+	h, _, _ := strings.Cut(remoteIP(r), "%")
+	if ip := net.ParseIP(h); ip != nil && ip.To4() == nil && !ip.IsLoopback() {
+		return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
+	}
+	return h
+}
+
+// writeTooManyGuesses tells the dashboard how long to wait.
+func writeTooManyGuesses(w http.ResponseWriter, left time.Duration) {
+	secs := max(1, int(left.Round(time.Second)/time.Second))
+	w.Header().Set("Retry-After", fmt.Sprint(secs))
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"success": false, "code": "auth_blocked", "retry_after": secs,
+		"error": fmt.Sprintf("Too many wrong tokens. Try again in %d seconds.", secs)})
+}
+
 // ---------- middleware ----------
 
 func (a *App) middleware(next http.Handler) http.Handler {
@@ -557,6 +643,11 @@ func (a *App) middleware(next http.Handler) http.Handler {
 			}
 		}()
 
+		// First of all, for every route and method: is this request really for us?
+		if !a.hostAllowed(r.Host) {
+			writeHostRefused(w, r)
+			return
+		}
 		if origin := r.Header.Get("Origin"); origin != "" && a.originAllowed(r) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
@@ -583,8 +674,12 @@ func (a *App) middleware(next http.Handler) http.Handler {
 		if class != routePublic {
 			caller, ok := a.authenticate(r)
 			if !ok {
-				if !a.limiter.allow("fail:" + remoteIP(r)) {
-					writeErr(w, http.StatusTooManyRequests, "too many failed attempts, slow down")
+				key := clientKey(r)
+				if tok := a.bearerToken(r); tok != "" && a.guesses.blockedFor(key) == 0 {
+					a.guesses.wrong(key, tok, !a.limiter.allow("fail:"+key))
+				}
+				if left := a.guesses.blockedFor(key); left > 0 {
+					writeTooManyGuesses(w, left)
 					return
 				}
 				writeErr(w, http.StatusUnauthorized, "Unauthorized")

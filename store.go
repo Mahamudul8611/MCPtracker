@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -110,6 +112,22 @@ CREATE TABLE IF NOT EXISTS server_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS nlip_peers (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  token TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS nlip_sessions (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS nlip_session_turns (
+  session_id TEXT NOT NULL REFERENCES nlip_sessions(id) ON DELETE CASCADE,
+  turn_number INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (session_id, turn_number)
+);
 CREATE INDEX IF NOT EXISTS idx_mcp_events_id ON mcp_events(id DESC);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(is_done, due_at);
@@ -121,9 +139,18 @@ var migrations = []string{
 	"ALTER TABLE schedules ADD COLUMN last_run_at TEXT",
 	"ALTER TABLE schedules ADD COLUMN last_result TEXT",
 	"ALTER TABLE devices ADD COLUMN latency_ms INTEGER",
+	// v4.7: how an AI task ended (see taskRun.outcome), and what is needed to
+	// run it again. Both stay empty for tasks nobody dispatched.
+	"ALTER TABLE tasks ADD COLUMN outcome TEXT DEFAULT ''",
+	"ALTER TABLE tasks ADD COLUMN prompt TEXT DEFAULT ''",
+	"ALTER TABLE tasks ADD COLUMN provider TEXT DEFAULT ''",
+	"ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''",
 }
 
 func OpenStore(path string) (*Store, error) {
+	if err := ownerOnlyFiles(path); err != nil {
+		return nil, err
+	}
 	dsn := path + "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -144,6 +171,27 @@ func OpenStore(path string) (*Store, error) {
 		_, _ = db.Exec(m)
 	}
 	return &Store{db: db}, nil
+}
+
+// ownerOnlyFiles makes the database readable by its owner only: it holds the
+// server's signing key and the tokens of saved agents. SQLite gives its -wal
+// and -shm files the same mode. Windows ignores the mode; there those secrets
+// are encrypted instead (see secrets.go).
+func ownerOnlyFiles(path string) error {
+	if path == "" || strings.HasPrefix(path, ":") || strings.HasPrefix(path, "file:") {
+		return nil // in memory, or a SQLite URI
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("[mcptracker] WARNING: could not make %s readable by its owner only: %v", p, err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -204,6 +252,22 @@ func (s *Store) QueryOne(query string, args ...any) (map[string]any, error) {
 		return nil, ErrNotFound
 	}
 	return rows[0], nil
+}
+
+// Setting reads one value from server_settings ("" when it isn't there).
+func (s *Store) Setting(key string) (string, error) {
+	row, err := s.QueryOne("SELECT value FROM server_settings WHERE key = ?", key)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	return toString(row["value"]), nil
+}
+
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.Exec("INSERT INTO server_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value)
+	return err
 }
 
 func isTimeColumn(c string) bool {
