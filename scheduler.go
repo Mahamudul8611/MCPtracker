@@ -59,7 +59,27 @@ func ParseCron(expr string) (*Cron, error) {
 	if c.dow&(1<<7) != 0 { // 7 == Sunday
 		c.dow |= 1
 	}
+	if !c.possible() {
+		return nil, fmt.Errorf("this date never comes: none of the chosen months has that day (for example 31 February)")
+	}
 	return c, nil
+}
+
+// possible is false for dates that don't exist, such as 31 February. A
+// restricted weekday always matches at some point, because of the either-day
+// rule in Matches.
+func (c *Cron) possible() bool {
+	if c.domStar || !c.dowStar {
+		return true
+	}
+	longest := [...]int{1: 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+	for m := 1; m <= 12; m++ {
+		days := uint64(1)<<uint(longest[m]+1) - 1
+		if c.month&(1<<uint(m)) != 0 && c.dom&days != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func parseValue(s string, names map[string]int) (int, error) {
@@ -113,9 +133,10 @@ func parseField(field string, lo, hi int, names map[string]int) (uint64, error) 
 }
 
 func (c *Cron) Matches(t time.Time) bool {
-	if c.min&(1<<uint(t.Minute())) == 0 || c.hour&(1<<uint(t.Hour())) == 0 || c.month&(1<<uint(t.Month())) == 0 {
-		return false
-	}
+	return c.min&(1<<uint(t.Minute())) != 0 && c.hour&(1<<uint(t.Hour())) != 0 && c.month&(1<<uint(t.Month())) != 0 && c.dayMatches(t)
+}
+
+func (c *Cron) dayMatches(t time.Time) bool {
 	domOK := c.dom&(1<<uint(t.Day())) != 0
 	dowOK := c.dow&(1<<uint(t.Weekday())) != 0
 	// Vixie-cron rule: if both day fields are restricted, either may match.
@@ -125,16 +146,34 @@ func (c *Cron) Matches(t time.Time) bool {
 	return domOK && dowOK
 }
 
-// Next returns the next matching minute after t (searches up to ~1 year).
+// Next returns the next matching minute after t. It skips whole months, days
+// and hours that can't match, and looks nine years ahead: 29 February can be
+// eight years away (2096 to 2104). The zero time means nothing was found.
 func (c *Cron) Next(t time.Time) time.Time {
 	t = t.Truncate(time.Minute).Add(time.Minute)
-	for i := 0; i < 527040; i++ {
-		if c.Matches(t) {
+	for end := t.AddDate(9, 0, 0); t.Before(end); {
+		switch {
+		case c.month&(1<<uint(t.Month())) == 0 || !c.dayMatches(t):
+			t = nextDay(t)
+		case c.hour&(1<<uint(t.Hour())) == 0:
+			t = t.Add(time.Duration(60-t.Minute()) * time.Minute)
+		case c.min&(1<<uint(t.Minute())) == 0:
+			t = t.Add(time.Minute)
+		default:
 			return t
 		}
-		t = t.Add(time.Minute)
 	}
 	return time.Time{}
+}
+
+// nextDay is the first minute of the following day. In a few time zones the
+// clock change skips midnight, so that is not always 00:00.
+func nextDay(t time.Time) time.Time {
+	n := time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location())
+	for !n.After(t) || n.Day() == t.Day() {
+		n = n.Add(time.Minute)
+	}
+	return n
 }
 
 // ---------- scheduler loop ----------
@@ -209,7 +248,7 @@ func (a *App) ExecuteSchedule(ctx context.Context, s map[string]any) string {
 		prompt := strings.TrimSpace(strings.TrimPrefix(cmd, "muse:"))
 		res := a.ai.DispatchNoTask(ctx, DispatchRequest{Prompt: prompt})
 		result = firstNonEmpty(res.Answer, "Executed")
-		if res.Status == "error" {
+		if res.Status != "completed" { // failed, or a step was not approved
 			status = "error"
 		}
 	}

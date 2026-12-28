@@ -10,6 +10,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log"
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -25,7 +27,7 @@ import (
 
 const (
 	AppName    = "mcptracker"
-	AppVersion = "4.6.0"
+	AppVersion = "4.7.0"
 )
 
 // Config holds every runtime setting. All values come from the environment
@@ -58,8 +60,9 @@ type Config struct {
 	TLSCertFile          string            // G3: PEM certificate (chain)
 	TLSKeyFile           string            // G3: PEM private key
 	TLSSelfSigned        bool              // G3: generate and keep a self-signed certificate
-	TLSHostnames         []string          // G3: extra names/IPs for the self-signed certificate
+	TLSHostnames         []string          // extra names/IPs this server answers to; also put in the self-signed certificate
 	TLSEnabled           bool              // set at start-up once a certificate is loaded
+	TLSLeaf              *x509.Certificate // the served certificate; its names are accepted in the Host header
 	TLSFingerprint       string            // SHA-256 of the served leaf certificate (hex)
 	NLIPSigningKey       string            // G5: HMAC key for NLIP signatures (defaults to the token; never a fixed string)
 	NLIPAllowLegacySig   bool              // G6: accept replayable v1 signatures (off by default)
@@ -113,7 +116,7 @@ func envBool(key string) bool {
 func loadConfig() Config {
 	host, _ := os.Hostname()
 	return Config{
-		Host:            env("HOST", "0.0.0.0"),
+		Host:            env("HOST", "127.0.0.1"),
 		Port:            envInt("PORT", 3000),
 		Token:           env("MCPTRACKER_TOKEN", env("MUSETRACK_TOKEN", "")),
 		NodeName:        env("NODE_NAME", host),
@@ -251,7 +254,7 @@ func main() {
 		// Called by Claude Code as a PermissionRequest hook; see claude.go.
 		os.Exit(runClaudeApproveHook(os.Stdin, os.Stdout))
 	case "version", "-v", "--version":
-		fmt.Printf("%s %s\n", AppName, AppVersion)
+		fmt.Printf("%s %s (%s)\n", AppName, AppVersion, buildStamp())
 	case "help", "-h", "--help":
 		fmt.Print(`MCPTRACKER ` + AppVersion + `
 
@@ -310,6 +313,9 @@ func runServer(cfg Config) error {
 	}
 	store.Log("BOOT", fmt.Sprintf("MCPTRACKER v%s listening on %s://%s (db: %s, auth: %s)", AppVersion, scheme, addr, cfg.DBPath, cfg.TokenSource))
 	log.Printf("[mcptracker] v%s running on %s://%s  (node: %s, db: %s)", AppVersion, scheme, addr, cfg.NodeName, cfg.DBPath)
+	if isLoopbackHost(cfg.Host) {
+		log.Printf("[mcptracker] Only this computer can connect. To open it to your network, set HOST=0.0.0.0 and TLS_SELF_SIGNED=1 in .env and restart.")
+	}
 	for _, w := range startupWarnings(cfg) {
 		log.Printf("[mcptracker] WARNING: %s", w)
 	}
@@ -339,6 +345,32 @@ func runServer(cfg Config) error {
 		_ = srv.Shutdown(shCtx)
 	}
 	return nil
+}
+
+// buildStamp says which source this program was built from, so a download can
+// be matched to its release. Go records this when it builds inside the
+// repository.
+func buildStamp() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "source unknown"
+	}
+	rev, dirty := "", false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	switch {
+	case rev == "":
+		return "source unknown"
+	case dirty:
+		return "commit " + rev + " with uncommitted changes"
+	}
+	return "commit " + rev
 }
 
 // startupWarnings lists the risky settings an operator should know about.

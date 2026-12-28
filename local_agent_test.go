@@ -67,7 +67,7 @@ func TestLocalAgentConsentFlow(t *testing.T) {
 		res = app.ai.Dispatch(context.Background(), DispatchRequest{Prompt: "say hello", AIProvider: "local"})
 		<-got
 		b, _ = second.Load().(string)
-		if res.Status != "completed" || strings.Contains(b, `hello-from-local\n`) || !strings.Contains(b, "ERROR:") {
+		if res.Status != "denied" || strings.Contains(b, `hello-from-local\n`) || !strings.Contains(b, "ERROR:") {
 			t.Fatalf("denied command ran or was not reported: %+v %s", res, b)
 		}
 		api.Close()

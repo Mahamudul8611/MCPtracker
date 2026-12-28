@@ -106,6 +106,7 @@ type NLIPPendingConsent struct {
 	SessionID   string           `json:"session_id"`
 	Format      string           `json:"format"`
 	Subformat   string           `json:"subformat"`
+	Task        string           `json:"task,omitempty"` // what the operator asked for (commands from AI dispatch)
 	Summary     string           `json:"summary"`
 	Submessages []NLIPSubmessage `json:"submessages,omitempty"`
 	CreatedAt   string           `json:"created_at"`
@@ -114,36 +115,30 @@ type NLIPPendingConsent struct {
 	decisionCh  chan bool
 }
 
+// selfPeer is this device's own entry, always first in the list.
+func selfPeer() NLIPAgentPeer {
+	return NLIPAgentPeer{
+		ID:               "self",
+		Name:             "This device (MCPTRACKER)",
+		URL:              "http://127.0.0.1:3000/nlip",
+		Builtin:          true,
+		Protocol:         "ECMA-430 / ECMA-431",
+		Runtime:          "Go " + runtime.Version(),
+		SupportedFormats: []string{"text", "token", "structured", "binary", "location", "generic"},
+		Capabilities:     []string{"device_telemetry", "virtual_machines", "docker_containers", "kubernetes_pods", "consent_gate"},
+		AuthProfile:      "Operator token (this device)",
+		LastStatus:       "local",
+		AddedAt:          time.Now().UTC().Format(time.RFC3339),
+	}
+}
+
+func newPeerID() string {
+	return fmt.Sprintf("peer-%d-%s", time.Now().UnixMilli(), mustRandomHex(3))
+}
+
 var (
 	nlipPeersMu sync.RWMutex
-	nlipPeers   = []NLIPAgentPeer{
-		{
-			ID:               "self",
-			Name:             "This device (MCPTRACKER)",
-			URL:              "http://127.0.0.1:3000/nlip",
-			Builtin:          true,
-			Protocol:         "ECMA-430 / ECMA-431",
-			Runtime:          "Go " + runtime.Version(),
-			SupportedFormats: []string{"text", "token", "structured", "binary", "location", "generic"},
-			Capabilities:     []string{"device_telemetry", "virtual_machines", "docker_containers", "kubernetes_pods", "consent_gate"},
-			AuthProfile:      "Operator token (this device)",
-			LastStatus:       "local",
-			AddedAt:          time.Now().UTC().Format(time.RFC3339),
-		},
-		{
-			ID:               "peer-triage-8001",
-			Name:             "SafeOSE Triage Peer (Bun :8001)",
-			URL:              "http://192.168.0.101:8001/nlip",
-			Builtin:          false,
-			Protocol:         "ECMA-430 / ECMA-431",
-			Runtime:          "Bun TypeScript Agent",
-			SupportedFormats: []string{"text", "token", "structured"},
-			Capabilities:     []string{"security_triage", "structured_risk_scoring", "cross_agent_delegation"},
-			AuthProfile:      "Open / Optional Bearer",
-			LastStatus:       "saved",
-			AddedAt:          time.Now().UTC().Format(time.RFC3339),
-		},
-	}
+	nlipPeers   = []NLIPAgentPeer{selfPeer()}
 
 	nlipSessionsMu sync.RWMutex
 	nlipSessions   = map[string]*NLIPSession{}
@@ -326,7 +321,7 @@ func (a *App) waitForOperatorConsent(ctx context.Context, info nlipRequestInfo, 
 		SessionID:   sessionID,
 		Format:      msg.Format,
 		Subformat:   msg.Subformat,
-		Summary:     clip(summary, 2000),
+		Summary:     visibleText(summary),
 		Submessages: msg.Submessages,
 		CreatedAt:   now.Format(time.RFC3339),
 		ExpiresAt:   now.Add(45 * time.Second).Format(time.RFC3339),
@@ -335,7 +330,7 @@ func (a *App) waitForOperatorConsent(ctx context.Context, info nlipRequestInfo, 
 	}
 
 	decision, approved := a.awaitConsent(ctx, item, 45*time.Second,
-		fmt.Sprintf("CONSENT REQUIRED [%s] (%s) from %s (%s): %s", id, action, info.caller.Name, info.remote, clip(summary, 300)))
+		fmt.Sprintf("CONSENT REQUIRED [%s] (%s) from %s (%s): %s", id, action, info.caller.Name, info.remote, ellipsis(summary, 300)))
 	if a.audit != nil {
 		a.audit.Append("consent-gate", info.caller.ID, sessionID, action, info.sigStatus, decision+" "+id, []byte(summary))
 	}
@@ -542,6 +537,10 @@ func (a *App) serveNLIP(ctx context.Context, info nlipRequestInfo, msg NLIPMessa
 		return finish(http.StatusForbidden, "policy_denied:"+action, nlipTextReply("policy_denied",
 			fmt.Sprintf("The '%s' action is not allowed for this agent by MCPTRACKER policy.", action), echoTokens))
 	case verdictConsent:
+		if tooLargeToShow(visibleText(summaryText)) {
+			return finish(http.StatusRequestEntityTooLarge, decisionTooLarge+":"+action, nlipTextReply(decisionTooLarge,
+				fmt.Sprintf("This message needs the operator's approval, but it is too large to show in full (limit %d characters). Send a shorter one.", maxApprovalText), echoTokens))
+		}
 		if !a.waitForOperatorConsent(ctx, info, msg, action, summaryText, sessionID) {
 			a.emitNLIPActivity("SafeOSE Consent Gate", "nlip.consent_denied", "DENIED NLIP ACTION: "+clip(summaryText, 300), 100, "error")
 			return finish(http.StatusForbidden, "consent_denied:"+action, nlipTextReply("consent_denied",
@@ -821,7 +820,7 @@ func (a *App) handleNLIPDiscover(w http.ResponseWriter, r *http.Request) {
 		savedPeer = *p
 	} else {
 		savedPeer = NLIPAgentPeer{
-			ID:               fmt.Sprintf("peer-%d", time.Now().UnixMilli()),
+			ID:               newPeerID(),
 			Name:             agentName,
 			URL:              targetURL,
 			Builtin:          false,
@@ -838,6 +837,7 @@ func (a *App) handleNLIPDiscover(w http.ResponseWriter, r *http.Request) {
 		}
 		nlipPeers = append(nlipPeers, savedPeer)
 	}
+	a.savePeer(savedPeer)
 	nlipPeersMu.Unlock()
 
 	if a != nil && a.hub != nil {
@@ -1036,6 +1036,7 @@ func (a *App) handleNLIPOutboundClient(w http.ResponseWriter, r *http.Request) {
 	})
 	sess.TurnCount = len(sess.Turns)
 	sessionSnapshot := *sess
+	a.saveSessionTurn(sessionSnapshot, sess.Turns[len(sess.Turns)-1])
 	nlipSessionsMu.Unlock()
 
 	if a != nil && a.hub != nil {
@@ -1067,9 +1068,9 @@ func (a *App) handleNLIPSessions(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		nlipSessionsMu.RLock()
-		list := make([]*NLIPSession, 0, len(nlipSessions))
+		list := make([]NLIPSession, 0, len(nlipSessions))
 		for _, s := range nlipSessions {
-			list = append(list, s)
+			list = append(list, *s)
 		}
 		nlipSessionsMu.RUnlock()
 		sort.Slice(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
@@ -1078,6 +1079,12 @@ func (a *App) handleNLIPSessions(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
 		nlipSessionsMu.Lock()
+		if err := a.deleteSessions(id); err != nil {
+			nlipSessionsMu.Unlock()
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]any{"error": "The sessions could not be removed: " + err.Error()})
+			return
+		}
 		if id != "" {
 			delete(nlipSessions, id)
 		} else {
@@ -1127,9 +1134,11 @@ func (a *App) handleNLIPConsent(w http.ResponseWriter, r *http.Request) {
 				json.NewEncoder(w).Encode(map[string]any{"error": "mode must be approve_host_actions, strict_all or auto_approve"})
 				return
 			}
-			nlipConsentMu.Lock()
-			nlipConsentMode = body.Mode
-			nlipConsentMu.Unlock()
+			if err := a.setConsentMode(body.Mode); err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				json.NewEncoder(w).Encode(map[string]any{"error": "The setting could not be saved: " + err.Error()})
+				return
+			}
 			if a != nil && a.hub != nil {
 				a.hub.Publish("change", map[string]any{"topic": "nlip_consent"})
 			}
@@ -1217,6 +1226,7 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 					nlipPeers[i].AuthProfile = "Bearer token"
 				}
 				updated := nlipPeers[i]
+				a.savePeer(updated)
 				nlipPeersMu.Unlock()
 				if a != nil && a.hub != nil {
 					a.hub.Publish("change", map[string]any{"topic": "nlip_peers"})
@@ -1235,7 +1245,7 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 			authProfile = "Bearer token"
 		}
 		peer := NLIPAgentPeer{
-			ID:               fmt.Sprintf("peer-%d", time.Now().UnixMilli()),
+			ID:               newPeerID(),
 			Name:             name,
 			URL:              targetURL,
 			Builtin:          false,
@@ -1249,6 +1259,7 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 			AddedAt:          now,
 		}
 		nlipPeers = append(nlipPeers, peer)
+		a.savePeer(peer)
 		nlipPeersMu.Unlock()
 
 		if a != nil && a.hub != nil {
@@ -1263,7 +1274,13 @@ func (a *App) handleNLIPPeers(w http.ResponseWriter, r *http.Request) {
 			id = r.URL.Query().Get("id")
 		}
 		nlipPeersMu.Lock()
-		filtered := nlipPeers[:0]
+		if err := a.deletePeer(id); err != nil {
+			nlipPeersMu.Unlock()
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]any{"error": "The agent could not be removed: " + err.Error()})
+			return
+		}
+		filtered := make([]NLIPAgentPeer, 0, len(nlipPeers))
 		removedURL := ""
 		for _, p := range nlipPeers {
 			if p.ID == id && !p.Builtin {

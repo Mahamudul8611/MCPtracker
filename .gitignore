@@ -12,6 +12,10 @@ dist/
 dist/
 mcptracker
 *.exe
+# programs come from the Releases page, never from the source
+/mcptracker-linux-*
+/mcptracker-macos-*
+/mcptracker-windows-*
 
 # generated secrets (v4.3)
 mcptracker.token

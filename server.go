@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,8 @@ func (a *App) Routes() http.Handler {
 		writeJSON(w, 200, struct {
 			Status string `json:"status"`
 			Telemetry
-		}{"online", t})
+			Executable string `json:"executable"` // for the "Connect an AI" snippets
+		}{"online", t, executablePath()})
 	})
 
 	// --- live stream & MCP activity ---
@@ -306,6 +308,24 @@ func (a *App) Routes() http.Handler {
 		writeJSON(w, 200, map[string]any{"success": true})
 	})
 	h("DELETE /api/tasks/{id}", a.deleteHandler("tasks"))
+	h("POST /api/tasks/{id}/retry", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			writeErr(w, 400, "invalid id")
+			return
+		}
+		res, err := a.ai.retryDispatch(r.Context(), id)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			writeErr(w, 404, "task not found")
+		case errors.Is(err, errNotRetryable), errors.Is(err, errTaskRunning):
+			writeErr(w, 409, err.Error())
+		case err != nil:
+			writeErr(w, 500, err.Error())
+		default:
+			writeJSON(w, 200, res)
+		}
+	})
 
 	// --- reminders ---
 	h("GET /api/reminders", func(w http.ResponseWriter, r *http.Request) {
@@ -366,14 +386,27 @@ func (a *App) Routes() http.Handler {
 		a.hub.Changed("projects")
 		writeJSON(w, 201, map[string]any{"success": true, "id": id})
 	})
-	h("DELETE /api/projects/{id}", a.deleteHandler("projects"))
+	deleteProject := a.deleteHandler("projects")
+	h("DELETE /api/projects/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := pathID(r); ok { // its tasks are kept, outside any project
+			if _, err := a.store.Exec("UPDATE tasks SET project_id = NULL WHERE project_id = ?", id); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			a.hub.Changed("tasks")
+		}
+		deleteProject(w, r)
+	})
 
 	// --- schedules ---
 	h("GET /api/schedules", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := a.store.Query("SELECT * FROM schedules ORDER BY id DESC")
 		for _, s := range rows {
 			if c, err := ParseCron(fmt.Sprint(s["cron_pattern"])); err == nil {
-				s["next_run_at"] = c.Next(time.Now()).UTC().Format("2006-01-02T15:04:05.000Z")
+				s["next_run_at"] = nil
+				if next := c.Next(time.Now()); !next.IsZero() {
+					s["next_run_at"] = next.UTC().Format("2006-01-02T15:04:05.000Z")
+				}
 			} else {
 				s["next_run_at"] = nil
 				s["cron_error"] = err.Error()
@@ -388,7 +421,7 @@ func (a *App) Routes() http.Handler {
 			return
 		}
 		name, pattern := str(b, "name"), str(b, "cron_pattern")
-		cmd := firstNonEmpty(str(b, "command"), "muse: status")
+		cmd := firstNonEmpty(str(b, "command"), "status")
 		if name == "" || pattern == "" {
 			writeErr(w, 400, "name and cron_pattern are required")
 			return
@@ -432,9 +465,15 @@ func (a *App) Routes() http.Handler {
 			sets, args = append(sets, "cron_pattern = ?"), append(args, p)
 		}
 		for _, f := range []string{"name", "command"} {
-			if v := str(b, f); v != "" {
-				sets, args = append(sets, f+" = ?"), append(args, v)
+			if _, ok := b[f]; !ok {
+				continue
 			}
+			v := str(b, f)
+			if v == "" {
+				writeErr(w, 400, f+" can't be empty")
+				return
+			}
+			sets, args = append(sets, f+" = ?"), append(args, v)
 		}
 		if len(sets) == 0 {
 			writeErr(w, 400, "nothing to update")
@@ -630,7 +669,10 @@ func (a *App) pingDevice(id int64, ip string) (string, int64) {
 }
 
 func (a *App) createTask(b map[string]any) (int64, error) {
-	title := firstNonEmpty(str(b, "title"), "Untitled Task")
+	title := str(b, "title")
+	if title == "" {
+		return 0, fmt.Errorf("title is required")
+	}
 	status := firstNonEmpty(str(b, "status"), "pending")
 	priority := firstNonEmpty(str(b, "priority"), "medium")
 	if !validTaskStatus[status] {
@@ -639,9 +681,9 @@ func (a *App) createTask(b map[string]any) (int64, error) {
 	if !validTaskPriority[priority] {
 		return 0, fmt.Errorf("priority must be low, medium, high or critical")
 	}
-	var project any
-	if f := num(b, "project_id"); f != nil {
-		project = int64(*f)
+	project, err := a.taskProject(b)
+	if err != nil {
+		return 0, err
 	}
 	id, err := a.store.Insert(
 		"INSERT INTO tasks (title, description, priority, target_device, status, result, project_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -653,13 +695,48 @@ func (a *App) createTask(b map[string]any) (int64, error) {
 	return id, err
 }
 
+// taskProject reads an optional project_id. Missing, null, 0 and "" mean no
+// project; anything else must be a project that exists.
+func (a *App) taskProject(b map[string]any) (any, error) {
+	switch v := b["project_id"].(type) {
+	case nil:
+		return nil, nil
+	case string:
+		if strings.TrimSpace(v) == "" {
+			return nil, nil
+		}
+	}
+	f := num(b, "project_id")
+	if f == nil {
+		return nil, fmt.Errorf("project_id must be a number")
+	}
+	if *f == 0 {
+		return nil, nil
+	}
+	id := int64(*f)
+	if _, err := a.store.QueryOne("SELECT id FROM projects WHERE id = ?", id); err != nil || float64(id) != *f {
+		return nil, fmt.Errorf("project not found")
+	}
+	return id, nil
+}
+
+// executablePath is where this program is, or "" if the system can't say.
+func executablePath() string {
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
 func (a *App) updateTask(id int64, b map[string]any) error {
 	sets, args := []string{}, []any{}
 	if s := str(b, "status"); s != "" {
 		if !validTaskStatus[s] {
 			return fmt.Errorf("status must be pending, progress or complete")
 		}
-		sets, args = append(sets, "status = ?"), append(args, s)
+		// A person or agent decided, so how the last AI run ended no longer counts.
+		sets, args = append(sets, "status = ?", "outcome = ''"), append(args, s)
 	}
 	if p := str(b, "priority"); p != "" {
 		if !validTaskPriority[p] {
@@ -669,8 +746,20 @@ func (a *App) updateTask(id int64, b map[string]any) error {
 	}
 	for _, f := range []string{"title", "description", "result", "target_device"} {
 		if v, ok := b[f].(string); ok {
+			if f == "title" {
+				if v = clip(strings.TrimSpace(v), 500); v == "" {
+					return fmt.Errorf("title can't be empty")
+				}
+			}
 			sets, args = append(sets, f+" = ?"), append(args, v)
 		}
+	}
+	if _, ok := b["project_id"]; ok {
+		project, err := a.taskProject(b)
+		if err != nil {
+			return err
+		}
+		sets, args = append(sets, "project_id = ?"), append(args, project)
 	}
 	if len(sets) == 0 {
 		return fmt.Errorf("nothing to update")

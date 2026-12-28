@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ const telemetryIntent = `{"format":"text","subformat":"english","content":"how a
 
 // ---------- G1 ----------
 
-func TestG1TokenIsRequiredOnNetworkAddresses(t *testing.T) {
+func TestG1TokenIsAlwaysRequired(t *testing.T) {
 	dir := t.TempDir()
 	cfg := Config{Host: "0.0.0.0", DBPath: filepath.Join(dir, "x.sqlite")}
 	if err := ensureToken(&cfg); err != nil {
@@ -74,7 +75,7 @@ func TestG1TokenIsRequiredOnNetworkAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("token file mode = %v, want 0600", st.Mode().Perm())
 	}
 	again := Config{Host: "0.0.0.0", DBPath: cfg.DBPath}
@@ -85,17 +86,16 @@ func TestG1TokenIsRequiredOnNetworkAddresses(t *testing.T) {
 
 	loop := Config{Host: "127.0.0.1", DBPath: filepath.Join(t.TempDir(), "x.sqlite")}
 	_ = ensureToken(&loop)
-	if loop.Token != "" {
-		t.Error("a loopback-only server may run without a token")
+	if len(loop.Token) != 48 {
+		t.Error("a server only this computer can reach needs a token too")
 	}
 	optOut := Config{Host: "0.0.0.0", InsecureNoAuth: true, DBPath: filepath.Join(t.TempDir(), "x.sqlite")}
 	_ = ensureToken(&optOut)
 	if optOut.Token != "" {
 		t.Error("MCPTRACKER_INSECURE_NO_AUTH=1 must keep the old no-token behaviour")
 	}
-	set := Config{Host: "0.0.0.0", Token: "mine"}
-	_ = ensureToken(&set)
-	if set.Token != "mine" {
+	set := Config{Host: "0.0.0.0", Token: "sixteen-chars-ok"}
+	if err := ensureToken(&set); err != nil || set.Token != "sixteen-chars-ok" {
 		t.Error("an explicit MCPTRACKER_TOKEN must win")
 	}
 }

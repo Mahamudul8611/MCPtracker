@@ -95,7 +95,7 @@ func TestClaudeApprovalEndpointAuth(t *testing.T) {
 		t.Fatalf("agent token: want 403, got %d", r.code)
 	}
 
-	run := app.claude.start(claudeAgentName)
+	run := app.claude.start(claudeAgentName, &taskRun{task: "tidy up"})
 	// A run secret can only ask for approval: no other API, and no deciding.
 	for _, p := range []struct{ m, path, body string }{
 		{"GET", "/api/tasks", ""},
@@ -147,7 +147,7 @@ func TestClaudeApprovalEndpointAuth(t *testing.T) {
 
 func TestClaudeApprovalTimeoutDenies(t *testing.T) {
 	ts, app := newClaudeTestServer(t, func(c *Config) { c.ClaudeApprovalTimeout = 300 * time.Millisecond })
-	run := app.claude.start(claudeAgentName)
+	run := app.claude.start(claudeAgentName, &taskRun{task: "tidy up"})
 	defer app.claude.finish(run)
 	r := call(t, ts, "POST", "/api/claude/approval", `{"tool_name":"Write","tool_input":{"file_path":"/etc/x"}}`, auth(run.secret)...)
 	if r.body["behavior"] != "deny" || r.body["decision"] != "consent_timeout" {
@@ -297,7 +297,7 @@ func TestClaudeCodeProviderConsentFlow(t *testing.T) {
 	got = decideNext(t, ts, false)
 	res = app.ai.Dispatch(context.Background(), DispatchRequest{Prompt: "again", AIProvider: "claude"})
 	<-got
-	if !strings.HasPrefix(res.Answer, "denied") || !strings.Contains(res.Answer, "1 step(s) were not approved") {
+	if res.Status != "denied" || !strings.HasPrefix(res.Answer, "denied") || !strings.Contains(res.Answer, "(1 step was not approved") {
 		t.Fatalf("denied run: %+v", res)
 	}
 	if len(app.claude.runs) != 0 {

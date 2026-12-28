@@ -38,6 +38,8 @@ type DispatchRequest struct {
 	// operator. Such prompts get no host state and an injection warning (G10).
 	Untrusted bool   `json:"-"`
 	Origin    string `json:"-"`
+
+	retryTask int64 // run this task again instead of adding a new one
 }
 
 type DispatchResult struct {
@@ -131,6 +133,8 @@ func (c *AIConnector) DispatchNoTask(ctx context.Context, req DispatchRequest) D
 func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track bool) DispatchResult {
 	start := time.Now()
 	prompt := strings.TrimSpace(req.Prompt)
+	run := &taskRun{task: prompt}
+	ctx = withTaskRun(ctx, run)
 	provider := strings.ToLower(firstNonEmpty(req.AIProvider, c.app.cfg.AIProvider))
 	target := firstNonEmpty(req.TargetDevice, "localhost")
 	label := strings.ToUpper(provider)
@@ -138,9 +142,20 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 	var taskID int64
 	var taskRef *int64
 	if track {
-		taskID, _ = c.app.store.Insert(
-			"INSERT INTO tasks (title, description, priority, target_device, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-			clip(prompt, 300), strings.TrimSpace("Provider: "+provider+" "+originNote(req.Origin)), "high", target, "progress", "", nowISO(), nowISO())
+		if req.retryTask > 0 {
+			taskID = req.retryTask // already marked as running by retryDispatch
+		} else {
+			// Only the operator's own tasks keep their prompt, so a message
+			// from another agent can't be run again as if the operator wrote it.
+			again := prompt
+			if req.Untrusted {
+				again = ""
+			}
+			taskID, _ = c.app.store.Insert(
+				"INSERT INTO tasks (title, description, priority, target_device, status, result, outcome, prompt, provider, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+				clip(prompt, 300), strings.TrimSpace("Provider: "+provider+" "+originNote(req.Origin)), "high", target, "progress", "",
+				outcomeRunning, again, provider, req.Model, nowISO(), nowISO())
+		}
 		taskRef = &taskID
 		c.app.hub.Changed("tasks")
 	}
@@ -156,6 +171,8 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 	}
 	isClaude := provider == "claude" || provider == "claude-code" || provider == "claude-api" || provider == "local"
 	if intent := DetectSafeIntent(prompt); intent != "" && !isClaude {
+		// Answered by MCPTracker itself: no AI model is involved.
+		label, res.Provider = "BUILT-IN CHECK", "built-in"
 		report("RUNNING SAFE INTENT: "+strings.ToUpper(intent), 40, "running")
 		res.Type, res.Answer = "intent", c.app.platform.RunSafeIntent(intent)
 		c.app.store.Log("INTENT", "Executed safe intent '"+intent+"'")
@@ -221,23 +238,61 @@ func (c *AIConnector) dispatch(ctx context.Context, req DispatchRequest, track b
 		}
 		if err != nil {
 			res.Status, res.Answer = "error", "Provider error: "+err.Error()
+		} else if o := run.outcome(); o != "" {
+			res.Status = o // the model answered, but a step it wanted was refused
+		}
+		if n := run.denied.Load(); n > 0 {
+			res.Answer += notApprovedNote(n)
 		}
 	}
 
 	res.DurationMs = time.Since(start).Milliseconds()
 	taskStatus, evStatus, msg := "complete", "complete", fmt.Sprintf("COMPLETED in %.1fs: %s", float64(res.DurationMs)/1000, clip(prompt, 120))
-	if res.Status == "error" {
-		taskStatus, evStatus, msg = "pending", "error", "FAILED: "+clip(res.Answer, 200)
+	outcome := ""
+	switch res.Status {
+	case "error":
+		taskStatus, evStatus, outcome, msg = "pending", "error", outcomeFailed, "FAILED: "+ellipsis(res.Answer, 200)
+	case outcomeDenied:
+		taskStatus, evStatus, outcome, msg = "pending", "error", outcomeDenied, "NOT DONE, you denied it: "+ellipsis(prompt, 120)
+	case outcomePartial:
+		taskStatus, evStatus, outcome, msg = "pending", "error", outcomePartial, "PARTLY DONE, some steps were not approved: "+ellipsis(prompt, 120)
 	}
 	if track {
-		c.app.store.Exec("UPDATE tasks SET status = ?, result = ?, description = ?, updated_at = ? WHERE id = ?",
-			taskStatus, res.Answer, "Provider: "+res.Type, nowISO(), taskID)
+		c.app.store.Exec("UPDATE tasks SET status = ?, outcome = ?, result = ?, description = ?, updated_at = ? WHERE id = ?",
+			taskStatus, outcome, res.Answer, strings.TrimSpace("Provider: "+res.Type+" "+originNote(req.Origin)), nowISO(), taskID)
 	}
 	report(msg, 100, evStatus)
 	if track {
 		c.app.hub.Changed("tasks")
 	}
 	return res
+}
+
+var (
+	errNotRetryable = errors.New("only a task you started in AI dispatch can be run again")
+	errTaskRunning  = errors.New("this task is already running")
+)
+
+// retryDispatch runs a task again: same prompt, provider, model and device.
+func (c *AIConnector) retryDispatch(ctx context.Context, id int64) (DispatchResult, error) {
+	t, err := c.app.store.QueryOne("SELECT * FROM tasks WHERE id = ?", id)
+	if err != nil {
+		return DispatchResult{}, err
+	}
+	if toString(t["prompt"]) == "" {
+		return DispatchResult{}, errNotRetryable
+	}
+	res, err := c.app.store.Exec("UPDATE tasks SET status = 'progress', outcome = ?, result = '', updated_at = ? WHERE id = ? AND COALESCE(outcome, '') != ?",
+		outcomeRunning, nowISO(), id, outcomeRunning)
+	if err != nil {
+		return DispatchResult{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return DispatchResult{}, errTaskRunning
+	}
+	c.app.hub.Changed("tasks")
+	return c.Dispatch(ctx, DispatchRequest{Prompt: toString(t["prompt"]), AIProvider: toString(t["provider"]),
+		TargetDevice: toString(t["target_device"]), Model: toString(t["model"]), retryTask: id}), nil
 }
 
 func (c *AIConnector) postJSON(ctx context.Context, url, key string, body any, out any) error {

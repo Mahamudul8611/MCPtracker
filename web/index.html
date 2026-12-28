@@ -165,6 +165,9 @@
     .agent-strip:empty { display: none; }
     .agent-chip { height: 28px; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 14px; background: var(--raised); font-size: 12px; color: var(--text-2); white-space: nowrap; }
     .agent-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--text); }
+    .live-action-text.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 8px; }
+    .more-btn { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 500; }
+    #liveActionMore { display: block; margin-bottom: 16px; }
     .live-feed-log { margin-top: 16px; max-height: 232px; overflow-y: auto; border-top: 1px solid var(--line); }
     .live-feed-row { display: grid; grid-template-columns: 64px 160px minmax(0, 1fr) 44px; gap: 12px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
     .live-feed-row:last-child { border-bottom: 0; }
@@ -172,6 +175,7 @@
     .feed-pct { text-align: right; }
     .feed-model { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .feed-msg { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .feed-msg.open { display: block; }
     .live-feed-row.error .feed-msg { color: var(--err); }
     .feed-empty { padding: 16px 4px 0; font-size: 13px; color: var(--text-3); }
 
@@ -185,6 +189,8 @@
       font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
     }
 
+    .muse-answer-panel b { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 500; }
+
     /* Controls */
     .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .action-row.flush { margin-bottom: 0; }
@@ -195,6 +201,7 @@
     }
     .custom-input::placeholder { color: var(--text-3); }
     .custom-input:focus, .custom-select:focus { border-color: var(--accent); }
+    .custom-input[aria-invalid="true"] { border-color: var(--err); }
     .custom-input[readonly] { color: var(--text-2); background: var(--surface); }
     .custom-input.mono { font-family: var(--mono); }
     .custom-select {
@@ -204,6 +211,12 @@
     }
     .custom-select option { background: var(--surface); color: var(--text); }
     .fit { flex: none; min-width: 0; }
+    .mini-select {
+      appearance: none; -webkit-appearance: none; max-width: 180px; height: 20px; padding: 0 20px 0 8px; border: 0; border-radius: 10px;
+      background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23787a82' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center;
+      color: var(--text-2); font-size: 12px; font-weight: 500; text-overflow: ellipsis;
+    }
+    .mini-select option { background: var(--surface); color: var(--text); }
     .w-140 { flex: 0 1 140px; }
     .w-220 { flex: 0 1 220px; }
     .w-260 { flex: 0 1 260px; }
@@ -308,6 +321,7 @@
     .fingerprint { display: block; margin-top: 6px; font: 13px/1.7 var(--mono); color: var(--text); overflow-wrap: anywhere; word-spacing: 4px; }
     #trustModal .fingerprint { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
     .trust-text { margin-bottom: 16px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+    .modal-error { margin: 8px 0 0; font-size: 13px; color: var(--err); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .field-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--text-2); }
     .field-hint { margin: 6px 0 20px; font-size: 12px; color: var(--text-3); }
@@ -323,17 +337,20 @@
     .toast.ok { border-left-color: var(--ok); }
 
     /* Consent requests from other agents (shown on every view) */
-    .consent-dock { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .consent-dock { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; max-height: calc(100vh - 92px); max-height: calc(100dvh - 92px); overflow-y: auto; }
     .consent-card {
       display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 16px;
       border-radius: var(--r-card); background: var(--raised); border: 1px solid rgba(210, 162, 76, 0.45);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); font-size: 13px;
+      font-size: 13px;
     }
+    .consent-card > :first-child { flex: 1 1 320px; min-width: 0; }
+    .consent-task { margin-top: 6px; max-height: 84px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .consent-task b { font-weight: 500; color: var(--text-2); }
     .consent-title { display: flex; align-items: center; gap: 8px; color: var(--warn); font-weight: 500; }
     .consent-meta { margin-top: 4px; font-size: 12px; color: var(--text-2); }
-    .consent-summary { margin-top: 6px; overflow-wrap: anywhere; }
-    .consent-command { margin: 6px 0 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto;
+    .consent-command { margin: 6px 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; border-radius: 6px; background: rgba(127,127,127,.12); }
+    .consent-more { color: var(--warn); font-size: 12px; }
     .consent-countdown { font-variant-numeric: tabular-nums; }
 
     /* NLIP agents */
@@ -509,19 +526,53 @@
 
     /* Smaller screens: the sidebar becomes an icon rail */
     @media (max-width: 960px) {
-      .sidebar { width: 60px; }
+      .sidebar { width: 76px; }
       .brand-title { width: auto; padding-left: 16px; }
       .node-profile { display: flex; justify-content: center; padding: 16px 0; }
-      .node-name, #nodeStatusText, .nav-label, .nav-badge, .footer-label { display: none; }
+      .node-name, #nodeStatusText, .nav-badge { display: none; }
       .node-status { margin: 0; }
-      .nav-list { padding: 12px 8px; }
-      .nav-btn { justify-content: center; padding: 0; }
+      .nav-list { padding: 8px 4px; }
+      .sidebar .nav-btn { position: relative; height: auto; min-height: 48px; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 2px; }
+      .sidebar .nav-label, .sidebar .footer-label { flex: none; max-width: 100%; font-size: 11px; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+      .sidebar .nav-badge.alert { position: absolute; top: 3px; right: 6px; display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--warn); color: var(--bg); font-size: 11px; }
       .nav-divider { height: 1px; margin: 12px 4px; font-size: 0; background: var(--line); }
-      .sidebar-footer { flex-direction: column; padding: 8px; }
+      .sidebar-footer { flex-direction: column; padding: 4px; }
+      .footer-icon-btn { flex: none; height: auto; min-height: 44px; flex-direction: column; gap: 4px; }
       .content-area { padding: 20px 20px 32px; }
     }
+    /* Fingers need larger targets than a mouse pointer */
+    @media (max-width: 640px), (pointer: coarse) {
+      .custom-btn, .sm-btn, .custom-input, .custom-select, .filter-chip, .win-btn, .icon-btn, .pick-btn, .composer-send, .chat-item, .nlip-attach, .chat-side .nav-btn, .code-head .sm-btn, .mini-select { min-height: 44px; }
+      .sm-btn.icon-only, .win-btn, .icon-btn, .msg-actions .icon-btn, .composer-send { width: 44px; height: 44px; }
+      .filter-chip, .mini-select { min-width: 44px; border-radius: 22px; }
+      .more-btn { min-height: 44px; }
+      .chat-row .icon-btn { top: 0; right: 0; }
+      .chat-row .chat-item { padding-right: 48px; }
+      .chat-file .icon-btn { width: 44px; min-height: 44px; margin-right: -12px; }
+      .chat-file.image { width: 96px; height: 96px; }
+      .chat-pop button { min-height: 44px; }
+      .muted-line:has(> input[type="checkbox"]) { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+      input[type="checkbox"] { width: 20px; height: 20px; }
+      .nlip-turn summary, .msg-thinking summary { padding: 12px 0; }
+      .muse-answer-panel { max-height: none; }
+    }
     @media (max-width: 640px) {
-      .search-box-top, .brand-pill { display: none; }
+      .brand-pill { display: none; }
+      .window-header { height: auto; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; }
+      .brand-title { padding-left: 8px; }
+      .search-box-top { order: 1; flex-basis: 100%; max-width: none; }
+      .search-box-top input { height: 44px; }
+      .search-box-top .kbd { display: none; }
+      .content-area { padding: 16px 12px 24px; }
+      .live-monitor-card, .muse-box { padding: 14px; }
+      .live-monitor-top .item-actions, .item-card, .item-details, .item-actions { width: 100%; }
+      .live-monitor-top .sm-btn { flex: 1 1 auto; }
+      .custom-input, .w-140, .w-220, .w-260, .nlip-location { flex: 1 1 100%; min-width: 0; }
+      .header-tools .custom-select { flex: 1 1 120px; }
+      .modal-overlay { padding: 12px; }
+      .modal-card { padding: 16px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+      .modal-actions { flex-wrap: wrap; }
+      .chat-greeting { font-size: 22px; }
       .telemetry-bar { gap: 12px; flex-wrap: wrap; }
       .live-feed-row { grid-template-columns: 64px minmax(0, 1fr) 40px; }
       .live-action-text { font-size: 16px; }
@@ -627,9 +678,9 @@
         </div>
       </nav>
 
-      <main class="content-area">
-        <!-- Inbound NLIP requests waiting for approval (shown on every view) -->
-        <div id="consentDock" class="consent-dock" hidden aria-live="assertive"></div>
+      <main class="content-area" tabindex="-1">
+        <!-- Commands and agent requests waiting for approval (shown on every view) -->
+        <div id="consentDock" class="consent-dock" role="region" aria-label="Waiting for your approval" hidden></div>
 
         <section id="view-chats" class="view-section" aria-label="Chats">
           <aside class="chat-side" aria-label="Your chats">
@@ -688,6 +739,7 @@
             <div class="live-action-banner">
               <div class="live-action-meta"><span id="liveModelLabel">Waiting for an MCP client</span><span id="livePercentLabel" class="num">0%</span></div>
               <div id="liveActionText" class="live-action-text idle">Idle. When an AI works on this device, each step shows up here</div>
+              <button id="liveActionMore" class="more-btn" aria-expanded="false" hidden onclick="toggleLiveAction()">Show more</button>
               <div class="progress-track"><div id="liveProgressFill" class="progress-fill"></div></div>
             </div>
             <div id="liveAgents" class="agent-strip" aria-label="Agents seen in the last 10 minutes"></div>
@@ -712,7 +764,12 @@
               <input type="text" id="musePrompt" class="custom-input" placeholder="Describe a task to run on this device" onkeydown="if(event.key==='Enter') dispatchAI()" aria-label="Prompt" />
               <button class="custom-btn" id="museBtn" onclick="dispatchAI()">Dispatch</button>
             </div>
-            <div id="museResponse" class="muse-answer-panel"></div>
+            <div id="museResponse" class="muse-answer-panel" role="status"></div>
+          </div>
+
+          <div id="attentionBox" hidden>
+            <h2 class="group-title">Needs attention</h2>
+            <div id="attentionList" class="card-list"></div>
           </div>
 
           <h2 class="group-title">Pending tasks</h2>
@@ -724,6 +781,7 @@
               <option value="critical">Critical priority</option>
               <option value="low">Low priority</option>
             </select>
+            <select id="taskProject" class="custom-select fit" aria-label="Project" hidden></select>
             <button class="custom-btn btn-secondary" onclick="createTask()">Add task</button>
           </div>
           <div id="taskList" class="card-list"></div>
@@ -754,7 +812,7 @@
           <div class="action-row">
             <input type="text" id="schedName" class="custom-input w-220" placeholder="Job name" aria-label="Job name" />
             <input type="text" id="schedCron" class="custom-input mono w-140" placeholder="*/15 * * * *" aria-label="Cron pattern" />
-            <input type="text" id="schedCmd" class="custom-input" placeholder="Command, e.g. muse: check status" aria-label="Command" />
+            <input type="text" id="schedCmd" class="custom-input" placeholder="Ask the AI, e.g. system status" aria-label="Command" />
             <button class="custom-btn btn-secondary" onclick="createSchedule()">Add schedule</button>
           </div>
           <div id="scheduleList" class="card-list"></div>
@@ -896,7 +954,7 @@
   <div id="detailModal" class="modal-overlay" onclick="if(event.target===this) closeModal()" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <h3 id="modalTitle">Details</h3>
-      <div id="modalContent" class="modal-body"></div>
+      <div id="modalContent" class="modal-body" tabindex="0" role="region" aria-labelledby="modalTitle"></div>
       <div class="modal-actions">
         <button class="custom-btn btn-secondary" onclick="closeModal()">Close</button>
       </div>
@@ -907,11 +965,12 @@
     <div class="modal-card narrow">
       <h3 id="authTitle">Access token</h3>
       <label class="field-label" for="authTokenInput">The value of MCPTRACKER_TOKEN in the server's .env file, or of mcptracker.token next to its database if the server generated one</label>
-      <input type="password" id="authTokenInput" class="custom-input full" placeholder="Leave empty if the server has no token" onkeydown="if(event.key==='Enter') saveAuthToken()" />
+      <input type="password" id="authTokenInput" class="custom-input full" placeholder="Paste the token here" autocomplete="off" aria-describedby="authError" oninput="showAuthError('')" onkeydown="if(event.key==='Enter') saveAuthToken()" />
+      <p id="authError" class="modal-error" role="alert"></p>
       <p class="field-hint">Saved in this browser only</p>
       <div class="modal-actions">
         <button class="custom-btn btn-secondary" onclick="closeAuthModal()">Cancel</button>
-        <button class="custom-btn" onclick="saveAuthToken()">Save token</button>
+        <button class="custom-btn" id="authSaveBtn" onclick="saveAuthToken()">Save token</button>
       </div>
     </div>
   </div>
@@ -942,6 +1001,13 @@
     const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
     const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
     const fmtDateTime = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    // This computer's own time, like everywhere else on the page: 2026-12-28 09:05:03
+    const fmtLogTime = iso => {
+      const d = new Date(iso);
+      if (isNaN(d)) return String(iso || '');
+      const two = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+    };
     const sentence = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 
     function getToken() {
@@ -956,14 +1022,17 @@
     }
 
     // Every API error is shown as a toast and thrown, so nothing fails silently.
+    // A problem with the token is shown in the token box instead.
     async function apiFetch(endpoint, options = {}) {
+      const token = getToken();
       const res = await fetch(endpoint, {
         ...options,
         headers: { ...getAuthHeaders(), ...(options.headers || {}) }
       });
-      if (res.status === 401) {
-        openAuthModal();
-        throw new Error('Authentication required');
+      const problem = await tokenProblem(res, token);
+      if (problem) {
+        if (token === getToken()) openAuthModal(problem); // else: an answer to the token used before
+        throw new Error(problem.text || 'Enter the access token first');
       }
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
@@ -976,6 +1045,27 @@
       }
       return res;
     }
+
+    // What is wrong with the token, or null: { text, wait } where wait is the
+    // number of seconds the server refuses every token from this address.
+    async function tokenProblem(res, token) {
+      if (res.status === 401) return { text: token ? 'That token was not accepted. Check it and try again.' : '' };
+      if (res.status !== 429) return null;
+      let data = null;
+      try { data = await res.clone().json(); } catch {}
+      return data && data.code === 'auth_blocked' ? { text: 'Too many wrong tokens.', wait: Number(data.retry_after) || 60 } : null;
+    }
+
+    // Says what is missing, next to the field it is missing from.
+    function askFor(inputId, message) {
+      const el = document.getElementById(inputId);
+      toast(message, 'error');
+      el.setAttribute('aria-invalid', 'true');
+      el.addEventListener('input', () => el.removeAttribute('aria-invalid'), { once: true });
+      el.focus();
+    }
+
+    const shorten = (text, n) => { const c = [...String(text ?? '')]; return c.length > n ? c.slice(0, n).join('') + '…' : c.join(''); };
 
     function toast(message, kind = 'info', ms = 4500) {
       let stack = document.getElementById('toastStack');
@@ -1078,17 +1168,29 @@
     }
 
     // The header and the sidebar show the same live state of the stream.
-    function setLiveState(live) {
+    function setLiveState(live, reason = 'Reconnecting') {
       const pill = document.getElementById('mcpLivePill');
       pill.classList.toggle('disconnected', !live);
-      pill.querySelector('.live-text').textContent = live ? 'Live' : 'Reconnecting';
+      pill.querySelector('.live-text').textContent = live ? 'Live' : reason;
       document.getElementById('nodeLamp').className = `lamp ${live ? 'ok' : 'warn'}`;
-      document.getElementById('nodeStatusText').textContent = live ? 'Connected' : 'Reconnecting';
+      document.getElementById('nodeStatusText').textContent = live ? 'Connected' : reason;
     }
 
+    let streamNeedsToken = false; // waiting for a token; saving one starts the stream again
     async function startMcpStream() {
+      streamNeedsToken = false;
       try {
+        const token = getToken();
         const res = await fetch('/api/mcp/stream', { headers: getAuthHeaders() });
+        const problem = await tokenProblem(res, token);
+        if (problem) {
+          // Asking again with the same token would only count as more guesses.
+          streamConnected = false;
+          streamNeedsToken = true;
+          setLiveState(false, 'Token needed');
+          if (token === getToken()) openAuthModal(problem); else startMcpStream();
+          return;
+        }
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
         setLiveState(true);
@@ -1134,6 +1236,8 @@
         pctEl.textContent = '0%';
         action.textContent = 'Idle. When an AI works on this device, each step shows up here';
         action.classList.add('idle');
+        action.classList.remove('clamped');
+        document.getElementById('liveActionMore').hidden = true;
         fill.className = 'progress-fill idle';
         fill.style.transform = 'scaleX(0)';
         document.getElementById('liveAgents').innerHTML = '';
@@ -1160,17 +1264,52 @@
       pctEl.innerHTML = `<b>${pct}%</b> ${escapeHtml(status)}`;
       action.textContent = latest.action_message;
       action.classList.remove('idle');
+      if (liveActionOpen !== latest.id) liveActionOpen = null; // a new step starts short again
+      showLiveAction();
       fill.className = `progress-fill ${escapeHtml(status)}`;
       fill.style.transform = `scaleX(${pct / 100})`;
 
-      logEl.innerHTML = liveEvents.slice(0, 20).map(ev => `
+      const keepScroll = logEl.scrollTop;
+      logEl.innerHTML = liveEvents.slice(0, 20).map(ev => {
+        const long = [...String(ev.action_message)].length > 110;
+        const open = long && openFeedRows.has(ev.id);
+        return `
         <div class="live-feed-row ${ev.status === 'error' ? 'error' : ''}">
           <span class="feed-time">${escapeHtml(fmtTime(ev.created_at))}</span>
           <span class="feed-model" title="${escapeHtml(ev.model)}">${escapeHtml(ev.model)}</span>
-          <span class="feed-msg" title="${escapeHtml(ev.action_message)}">${escapeHtml(ev.action_message)}</span>
+          <span><span class="feed-msg ${open ? 'open' : ''}">${escapeHtml(ev.action_message)}</span>${
+            long ? `<button class="more-btn" aria-expanded="${open}" onclick="toggleFeedRow(${Number(ev.id)})">${open ? 'Show less' : 'Show more'}</button>` : ''}</span>
           <span class="feed-pct">${Number(ev.progress) || 0}%</span>
-        </div>`).join('');
+        </div>`;
+      }).join('');
+      logEl.scrollTop = keepScroll;
     }
+
+    // Long steps are cut to a few lines until asked for.
+    const openFeedRows = new Set();
+    function toggleFeedRow(id) {
+      if (!openFeedRows.delete(id)) openFeedRows.add(id);
+      renderLiveFeed();
+      const btn = document.querySelector(`[onclick="toggleFeedRow(${id})"]`);
+      if (btn) btn.focus({ preventScroll: true });
+    }
+    let liveActionOpen = null; // id of the step shown in full
+    function showLiveAction() {
+      const action = document.getElementById('liveActionText');
+      const more = document.getElementById('liveActionMore');
+      if (!liveEvents.length) return;
+      const open = liveActionOpen !== null;
+      action.classList.add('clamped');
+      more.hidden = !open && action.scrollHeight <= action.clientHeight + 2;
+      if (open) action.classList.remove('clamped');
+      more.textContent = open ? 'Show less' : 'Show more';
+      more.setAttribute('aria-expanded', String(open));
+    }
+    function toggleLiveAction() {
+      liveActionOpen = liveActionOpen === null && liveEvents.length ? liveEvents[0].id : null;
+      showLiveAction();
+    }
+    window.addEventListener('resize', showLiveAction);
 
     async function simulateMcp() {
       try { await apiFetch('/api/mcp/simulate', { method: 'POST' }); } catch {}
@@ -1188,6 +1327,8 @@
       const origin = window.location.origin;
       const tok = getToken();
       const authHdr = tok ? `,\n         "headers": { "Authorization": "Bearer <your token>" }` : '';
+      const curlHdr = tok ? `\n     -H "Authorization: Bearer <your token>" \\` : '';
+      const program = JSON.stringify(serverExecutable || 'mcptracker'); // JSON doubles the backslashes of a Windows path
       const guide = `1. MCP clients that support HTTP (Claude Code, Cursor, VS Code, Windsurf)
    Add an MCP server of type "http" pointing at:
        ${origin}/mcp
@@ -1199,10 +1340,12 @@
 
 2. Stdio-only clients (Gemini CLI, Claude Desktop): use the built-in bridge
        "mcptracker": {
-         "command": "/opt/mcptracker/mcptracker",
+         "command": ${program},
          "args": ["bridge"],
-         "env": { "MCPTRACKER_URL": "${origin}", "MCPTRACKER_TOKEN": "", "MCP_MODEL_NAME": "Gemini" }
+         "env": { "MCPTRACKER_URL": "${origin}", "MCPTRACKER_TOKEN": "${tok ? '<your token>' : ''}", "MCP_MODEL_NAME": "Gemini" }
        }
+   This is where MCPTRACKER is on this device. If the AI runs on another computer,
+   put MCPTRACKER there too and use its path on that computer.
 
 Once connected, every tool the model calls appears here live, and the model is told
 to call report_live_activity before each step.
@@ -1229,7 +1372,7 @@ to call report_live_activity before each step.
 
 4. Webhook (Python, Bash, an Ollama wrapper, any LLM)
    curl -X POST ${origin}/api/mcp/events \\
-     -H "Content-Type: application/json" \\
+     -H "Content-Type: application/json" \\${curlHdr}
      -d '{"model":"Llama 3.2","tool_name":"fs.open","action_message":"CURRENTLY I AM OPENING THE MUSIC FOLDER","progress":35,"status":"running"}'`;
 
       openDetailModal('Connect an AI to MCPTRACKER', guide);
@@ -1251,9 +1394,12 @@ to call report_live_activity before each step.
       if (d.nodeName) document.getElementById('sidebarNodeName').textContent = d.nodeName;
     }
 
+    let serverExecutable = ''; // where the program is on its computer
     async function fetchTelemetry() {
       try {
-        renderTelemetry(await (await apiFetch('/api/system/status', { quiet: true })).json());
+        const d = await (await apiFetch('/api/system/status', { quiet: true })).json();
+        serverExecutable = d.executable || '';
+        renderTelemetry(d);
       } catch {
         document.getElementById('telemetryBadge').innerHTML = '<span class="readout off">Telemetry unavailable</span>';
       }
@@ -1276,7 +1422,7 @@ to call report_live_activity before each step.
 
     async function dispatchAI() {
       const prompt = document.getElementById('musePrompt').value.trim();
-      if (!prompt) return;
+      if (!prompt) return askFor('musePrompt', 'Describe a task first');
       const provider = document.getElementById('museProviderSelect').value;
       try { localStorage.setItem('mcpt.dispatchProvider', provider); } catch (_) {}
       const targetDevice = document.getElementById('museTargetDeviceSelect').value;
@@ -1300,7 +1446,9 @@ to call report_live_activity before each step.
         });
         const data = await res.json();
         const meta = `${data.type}${data.model ? ' · ' + data.model : ''} · ${(data.durationMs / 1000).toFixed(1)} s · task ${data.taskId}`;
+        const state = outcomeText[data.status === 'error' ? 'failed' : data.status];
         box.textContent = `${data.answer || JSON.stringify(data, null, 2)}\n\n${meta}`;
+        if (state) box.insertAdjacentHTML('afterbegin', `<b><span class="lamp ${state.lamp}"></span>${escapeHtml(state.long)}</b>`);
         document.getElementById('musePrompt').value = '';
       } catch (err) {
         box.textContent = `Error: ${err.message}`;
@@ -1308,6 +1456,24 @@ to call report_live_activity before each step.
         btn.disabled = false;
         btn.textContent = 'Dispatch';
       }
+    }
+
+    // How the AI's last run of a task ended, when that needs a person.
+    const outcomeText = {
+      failed: { label: 'Failed', tag: 'tag-error', lamp: 'error', long: 'This failed. You can try it again under Needs attention.' },
+      denied: { label: 'Denied', tag: 'tag-pending', lamp: 'warn', long: 'Not done: nothing it asked for was approved.' },
+      partial: { label: 'Partly done', tag: 'tag-pending', lamp: 'warn', long: 'Partly done: some steps were not approved.' },
+    };
+
+    async function retryTask(id, btn) {
+      btn.disabled = true; btn.textContent = 'Running…';
+      toast('Running the task again. Progress shows in the live feed');
+      try {
+        const data = await (await apiFetch(`/api/tasks/${id}/retry`, { method: 'POST' })).json();
+        const state = outcomeText[data.status === 'error' ? 'failed' : data.status];
+        toast(state ? state.long : 'The task is done', state ? 'error' : 'ok');
+      } catch {}
+      loadTasks();
     }
 
     /* ===========================
@@ -1406,7 +1572,7 @@ to call report_live_activity before each step.
       const bearer_token = document.getElementById('nlipPeerToken').value.trim();
       if (peer) return { peer_id: peer.id, bearer_token };
       const target_url = document.getElementById('nlipTargetUrl').value.trim();
-      if (!target_url) { toast('Pick an agent or type its URL first', 'error'); return null; }
+      if (!target_url) { askFor('nlipTargetUrl', 'Pick an agent or type its URL first'); return null; }
       return { target_url, bearer_token };
     }
 
@@ -1440,9 +1606,9 @@ to call report_live_activity before each step.
         ? `${d.host} is using a different certificate from the one you trusted. That is expected after a reinstall. If you didn't change anything there, press Cancel: another machine may be answering at this address. The new fingerprint is:`
         : `${d.host} uses its own certificate, which this device hasn't seen before. Its fingerprint is:`;
       document.getElementById('trustFingerprint').textContent = fmtFingerprint(d.fingerprint);
-      document.getElementById('trustModal').style.display = 'flex';
+      showModal('trustModal', closeTrustModal);
     }
-    function closeTrustModal() { trustRequest = null; document.getElementById('trustModal').style.display = 'none'; }
+    function closeTrustModal() { trustRequest = null; hideModal('trustModal'); }
 
     async function confirmTrust() {
       const t = trustRequest;
@@ -1460,7 +1626,7 @@ to call report_live_activity before each step.
       const peer = selectedNLIPPeer();
       if (peer && peer.builtin) return toast('This device is built in, so there is nothing to save', 'info');
       const url = document.getElementById('nlipTargetUrl').value.trim();
-      if (!url) return toast('Type the agent URL first', 'error');
+      if (!url) return askFor('nlipTargetUrl', 'Type the agent URL first');
       const name = prompt('Name for this NLIP agent:', peer ? peer.name : '');
       if (name === null) return; // cancelled
       try {
@@ -1568,7 +1734,7 @@ to call report_live_activity before each step.
 
     async function sendNLIPMessage() {
       const raw = document.getElementById('nlipContentInput').value.trim();
-      if (!raw) return;
+      if (!raw) return askFor('nlipContentInput', 'Type a message first');
       const target = nlipTargetBody();
       if (!target) return;
       const mode = document.getElementById('nlipFormatSelect').value;
@@ -1624,7 +1790,7 @@ to call report_live_activity before each step.
 
     async function createAgentToken() {
       const name = document.getElementById('agentTokName').value.trim();
-      if (!name) { toast('Give the agent a name', 'error'); return; }
+      if (!name) return askFor('agentTokName', 'Give the agent a name');
       const scopes = [];
       if (document.getElementById('agentScopeNlip').checked) scopes.push('nlip');
       if (document.getElementById('agentScopeMcp').checked) scopes.push('mcp');
@@ -1699,34 +1865,58 @@ to call report_live_activity before each step.
         return;
       }
       dock.hidden = false;
-      dock.innerHTML = nlipPending.map(c => c.action === 'command' ? `
-        <div class="consent-card">
-          <div>
-            <div class="consent-title">${icon('alert')}${escapeHtml(c.agent_name || 'Claude')} wants to ${escapeHtml(consentActions.command)}</div>
-            <div class="consent-meta">Started from AI dispatch · ${escapeHtml(c.subformat || 'command')}${c.session_id ? ' · session ' + escapeHtml(c.session_id) : ''}</div>
-            <pre class="consent-command">${escapeHtml(c.summary)}</pre>
-            <div class="muted-line">This runs with your user's rights on this device. Check it before you approve. Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
-          </div>
-          <div class="item-actions">
-            <button class="sm-btn primary" data-consent="${escapeHtml(c.id)}" data-approved="1">Approve</button>
-            <button class="sm-btn" data-consent="${escapeHtml(c.id)}" data-approved="0">Deny</button>
-          </div>
-        </div>` : `
-        <div class="consent-card">
-          <div>
-            <div class="consent-title">${icon('alert')}An agent wants to ${escapeHtml(consentActions[c.action] || c.action)}</div>
-            <div class="consent-meta">From ${escapeHtml(c.agent_name || 'unknown agent')} · ${escapeHtml(c.caller_addr)} · ${escapeHtml(c.caller_agent)} · session ${escapeHtml(c.session_id)}</div>
-            <div class="consent-summary">“${escapeHtml(c.summary)}”</div>
-            <div class="muted-line">Read-only on this device. Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
-          </div>
-          <div class="item-actions">
-            <button class="sm-btn primary" data-consent="${escapeHtml(c.id)}" data-approved="1">Approve</button>
-            <button class="sm-btn" data-consent="${escapeHtml(c.id)}" data-approved="0">Deny</button>
-          </div>
-        </div>`).join('');
+      // Cards stay in place while others come and go, so what you are reading
+      // never jumps and a button never moves under the pointer.
+      const cards = new Map([...dock.children].map(el => [el.dataset.card, el]));
+      for (const c of nlipPending) {
+        if (!cards.delete(c.id)) dock.appendChild(consentCard(c));
+      }
+      cards.forEach(el => el.remove());
+      checkConsentRead();
       tickConsentCountdown();
       if (!consentTimer) consentTimer = setInterval(tickConsentCountdown, 1000); // local only, no network
     }
+
+    function consentCard(c) {
+      const command = c.action === 'command';
+      const el = document.createElement('div');
+      el.className = 'consent-card';
+      el.dataset.card = c.id;
+      el.innerHTML = `
+          <div>
+            <div class="consent-title" role="alert">${icon('alert')}${command ? `${escapeHtml(c.agent_name || 'Claude')} wants to ${escapeHtml(consentActions.command)}`
+              : `An agent wants to ${escapeHtml(consentActions[c.action] || c.action)}`}</div>
+            <div class="consent-meta">${command ? `Started from AI dispatch · ${escapeHtml(c.subformat || 'command')}${c.session_id ? ' · session ' + escapeHtml(c.session_id) : ''}`
+              : `From ${escapeHtml(c.agent_name || 'unknown agent')} · ${escapeHtml(c.caller_addr)} · ${escapeHtml(c.caller_agent)} · session ${escapeHtml(c.session_id)}`}</div>
+            ${c.task ? `<div class="consent-task" tabindex="0"><b>You asked:</b> ${escapeHtml(c.task)}</div>` : ''}
+            <pre class="consent-command" tabindex="0" role="region" aria-label="${command ? 'What will run' : 'The message'}">${escapeHtml(c.summary)}</pre>
+            <div class="consent-more" id="consent-more-${escapeHtml(c.id)}" hidden></div>
+            <div class="muted-line">${command ? "This runs with your user's rights on this device. Check that it fits what you asked for." : 'Read-only on this device.'} Denied automatically in <span class="consent-countdown" data-expires="${escapeHtml(c.expires_at)}"></span></div>
+          </div>
+          <div class="item-actions">
+            <button class="sm-btn primary" data-consent="${escapeHtml(c.id)}" data-approved="1" aria-describedby="consent-more-${escapeHtml(c.id)}">Approve</button>
+            <button class="sm-btn" data-consent="${escapeHtml(c.id)}" data-approved="0">Deny</button>
+          </div>`;
+      el.querySelector('.consent-command').addEventListener('scroll', checkConsentRead, { passive: true });
+      return el;
+    }
+
+    // A request longer than its box can only be approved after scrolling to the
+    // end, so the last lines can't go unnoticed.
+    function checkConsentRead() {
+      document.querySelectorAll('.consent-card').forEach(el => {
+        const box = el.querySelector('.consent-command');
+        if (el.dataset.read || !box.clientHeight) return;
+        const left = box.scrollHeight - box.clientHeight - box.scrollTop;
+        const read = left < 4;
+        if (read) el.dataset.read = '1';
+        el.querySelector('[data-approved="1"]').disabled = !read;
+        const note = el.querySelector('.consent-more');
+        note.hidden = read;
+        if (!read) note.textContent = `There is more: ${box.textContent.split('\n').length} lines, ${[...box.textContent].length} characters in all. Scroll to the end to approve.`;
+      });
+    }
+    window.addEventListener('resize', checkConsentRead);
 
     function tickConsentCountdown() {
       document.querySelectorAll('.consent-countdown').forEach(el => {
@@ -1756,7 +1946,7 @@ to call report_live_activity before each step.
       renderConsentDock();
       const what = consentActions[c.action] || c.action;
       if (c.action === 'command') {
-        const first = String(c.summary || '').split('\n')[0];
+        const first = shorten(String(c.summary || '').split('\n')[0], 140);
         toast(`${c.agent_name || 'Claude'} wants to run: ${first}. Approve or deny it at the top of the page`, 'info', 9000);
         try { if (window.Notification && Notification.permission === 'granted') new Notification('MCPTRACKER: approve a command', { body: first }); } catch {}
         return;
@@ -1783,38 +1973,44 @@ to call report_live_activity before each step.
       try {
         const res = await apiFetch('/api/tasks');
         cachedTasks = await res.json();
-        renderTasks(cachedTasks);
+        handleTaskSearch();
       } catch {}
     }
 
     function renderTasks(tasks) {
-      const lists = { pending: document.getElementById('taskList'), progress: document.getElementById('progressList'), complete: document.getElementById('completeList') };
+      const lists = { attention: 'attentionList', pending: 'taskList', progress: 'progressList', complete: 'completeList' };
+      const html = { attention: [], pending: [], progress: [], complete: [] };
       const counts = { pending: 0, progress: 0, complete: 0 };
-      const html = { pending: [], progress: [], complete: [] };
       const next = {
-        pending: ['progress', 'Start'],
-        progress: ['complete', 'Finish'],
+        pending: ['progress', 'Mark in progress'],
+        progress: ['complete', 'Mark done'],
         complete: ['pending', 'Reopen'],
       };
       tasks.forEach(t => {
-        if (!html[t.status]) return;
+        if (!next[t.status]) return;
         counts[t.status]++;
+        const id = Number(t.id);
         const prio = ['low', 'medium', 'high', 'critical'].includes(t.priority) ? t.priority : 'medium';
-        const [to, label] = next[t.status];
-        html[t.status].push(`
+        const ended = t.status === 'pending' ? outcomeText[t.outcome] : null;
+        const running = t.status === 'progress' && t.outcome === 'running';
+        const [to, label] = ended ? ['complete', 'Mark done'] : next[t.status];
+        html[ended ? 'attention' : t.status].push(`
           <div class="item-card">
             <div class="item-details">
               <h4>${escapeHtml(t.title)}</h4>
               <p>
+                ${ended ? `<span class="badge-tag ${ended.tag}">${ended.label}</span>` : running ? '<span class="badge-tag tag-info">AI is working on it</span>' : ''}
                 <span class="badge-tag prio-${prio}">${sentence(prio)}</span>
+                ${taskProjectPicker(t)}
                 <span>Device <code>${escapeHtml(t.target_device || 'localhost')}</code></span>
                 ${t.updated_at ? `<span class="num">Updated ${escapeHtml(fmtDateTime(t.updated_at))}</span>` : ''}
               </p>
             </div>
             <div class="item-actions">
-              ${t.result && t.result.trim() ? `<button class="sm-btn ghost" onclick="viewTaskResult(${Number(t.id)})">Output</button>` : ''}
-              <button class="sm-btn" onclick="updateTaskStatus(${Number(t.id)}, '${to}')">${label}</button>
-              <button class="sm-btn icon-only btn-danger" onclick="deleteTask(${Number(t.id)})" title="Delete task" aria-label="Delete task">${icon('trash')}</button>
+              ${t.result && t.result.trim() ? `<button class="sm-btn ghost" onclick="viewTaskResult(${id})">Output</button>` : ''}
+              ${ended && t.prompt ? `<button class="sm-btn" onclick="retryTask(${id}, this)">Try again</button>` : ''}
+              ${running ? '' : `<button class="sm-btn" onclick="updateTaskStatus(${id}, '${to}')">${label}</button>`}
+              <button class="sm-btn icon-only btn-danger" onclick="deleteItem('tasks', ${id})" title="Delete task" aria-label="Delete task">${icon('trash')}</button>
             </div>
           </div>`);
       });
@@ -1823,18 +2019,38 @@ to call report_live_activity before each step.
         progress: 'Nothing in progress right now.',
         complete: 'No completed tasks yet.',
       };
-      for (const k of Object.keys(lists)) lists[k].innerHTML = html[k].join('') || `<div class="empty-msg">${empty[k]}</div>`;
+      for (const k of Object.keys(lists)) document.getElementById(lists[k]).innerHTML = html[k].join('') || `<div class="empty-msg">${empty[k]}</div>`;
+      document.getElementById('attentionBox').hidden = !html.attention.length;
       document.getElementById('badge-tasks').textContent = counts.pending;
       document.getElementById('badge-progress').textContent = counts.progress;
       document.getElementById('badge-complete').textContent = counts.complete;
     }
 
+    // Projects are made in Chats. Tasks can belong to one as well.
+    const projectOptions = (chosen, none) => `<option value="">${none}</option>` + chat.projects.map(p =>
+      `<option value="${Number(p.id)}" ${p.id === chosen ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+    function taskProjectPicker(t) {
+      if (!chat.projects.length) return '';
+      return `<select class="mini-select" aria-label="Project of ${escapeHtml(t.title)}" onchange="setTaskProject(${Number(t.id)}, this.value)">${projectOptions(t.project_id, 'No project')}</select>`;
+    }
+    function renderTaskProjects() {
+      const sel = document.getElementById('taskProject');
+      const prev = Number(sel.value) || null;
+      sel.innerHTML = projectOptions(prev, 'No project');
+      sel.hidden = !chat.projects.length;
+      handleTaskSearch(); // the names are on the task cards too
+    }
+    async function setTaskProject(id, project) {
+      try { await apiFetch(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ project_id: Number(project) || null }) }); } catch { loadTasks(); }
+    }
+
     async function createTask() {
       const title = document.getElementById('taskTitle').value.trim();
       const priority = document.getElementById('taskPriority').value;
-      if (!title) return;
+      if (!title) return askFor('taskTitle', 'Type what the task is first');
+      const project_id = Number(document.getElementById('taskProject').value) || null;
       try {
-        await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ title, priority, status: 'pending' }) });
+        await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ title, priority, project_id, status: 'pending' }) });
         document.getElementById('taskTitle').value = '';
       } catch {}
     }
@@ -1843,16 +2059,15 @@ to call report_live_activity before each step.
       try { await apiFetch(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); } catch {}
     }
 
-    async function deleteTask(id) { deleteItem('tasks', id); }
-
     function viewTaskResult(id) {
       const t = cachedTasks.find(x => x.id === id);
       if (t) openDetailModal(`Task ${t.id}: ${t.title}`, t.result || 'No output');
     }
 
+    let cachedReminders = [], cachedDevices = [];
     async function loadReminders() {
       try {
-        const list = await (await apiFetch('/api/reminders')).json();
+        const list = cachedReminders = await (await apiFetch('/api/reminders')).json();
         document.getElementById('badge-reminders').textContent = list.filter(r => !r.is_done).length;
         document.getElementById('reminderList').innerHTML = list.length ? list.map(r => `
           <div class="item-card ${r.is_done ? 'dim' : ''}">
@@ -1868,7 +2083,7 @@ to call report_live_activity before each step.
     async function createReminder() {
       const title = document.getElementById('reminderTitle').value.trim();
       const due = document.getElementById('reminderDue').value; // local time from the picker
-      if (!title) return;
+      if (!title) return askFor('reminderTitle', 'Type what to remind you of first');
       try {
         await apiFetch('/api/reminders', { method: 'POST', body: JSON.stringify({ title, due_at: due ? new Date(due).toISOString() : '' }) });
         document.getElementById('reminderTitle').value = '';
@@ -1878,6 +2093,15 @@ to call report_live_activity before each step.
     }
 
     async function deleteItem(kind, id) {
+      const [what, list, note] = {
+        tasks: ['task', cachedTasks, 'This can\'t be undone.'],
+        reminders: ['reminder', cachedReminders, 'This can\'t be undone.'],
+        schedules: ['schedule', cachedSchedules, 'It will not run again. This can\'t be undone.'],
+        devices: ['device', cachedDevices, 'It is only taken off this list; nothing changes on the device itself.'],
+        projects: ['project', chat.projects, 'Its chats and tasks are kept.'],
+      }[kind];
+      const item = list.find(x => x.id === id) || {};
+      if (!confirm(`Delete the ${what} "${shorten(item.title || item.name || item.hostname || id, 100)}"? ${note}`)) return;
       try { await apiFetch(`/api/${kind}/${id}`, { method: 'DELETE' }); } catch {}
     }
 
@@ -1927,8 +2151,9 @@ to call report_live_activity before each step.
     async function createSchedule() {
       const name = document.getElementById('schedName').value.trim();
       const cron_pattern = document.getElementById('schedCron').value.trim();
-      const command = document.getElementById('schedCmd').value.trim() || 'muse: status';
-      if (!name || !cron_pattern) return toast('Job name and cron pattern are required', 'error');
+      const command = document.getElementById('schedCmd').value.trim() || 'system status';
+      if (!name) return askFor('schedName', 'Give the schedule a name first');
+      if (!cron_pattern) return askFor('schedCron', 'Say when it runs, for example */15 * * * * or @daily');
       try {
         await apiFetch('/api/schedules', { method: 'POST', body: JSON.stringify({ name, cron_pattern, command }) });
         document.getElementById('schedName').value = document.getElementById('schedCron').value = document.getElementById('schedCmd').value = '';
@@ -1937,7 +2162,7 @@ to call report_live_activity before each step.
 
     async function loadDevices() {
       try {
-        const list = await (await apiFetch('/api/devices')).json();
+        const list = cachedDevices = await (await apiFetch('/api/devices')).json();
         document.getElementById('badge-devices').textContent = list.length;
         const sel = document.getElementById('museTargetDeviceSelect');
         const prev = sel.value;
@@ -1979,7 +2204,8 @@ to call report_live_activity before each step.
     async function addDevice() {
       const hostname = document.getElementById('devHostname').value.trim();
       const ip_address = document.getElementById('devIp').value.trim();
-      if (!hostname || !ip_address) return toast('Hostname and IP address are required', 'error');
+      if (!hostname) return askFor('devHostname', 'Type the hostname first');
+      if (!ip_address) return askFor('devIp', 'Type the IP address first');
       try {
         await apiFetch('/api/devices', { method: 'POST', body: JSON.stringify({ hostname, ip_address, device_type: 'sbc' }) });
         document.getElementById('devHostname').value = document.getElementById('devIp').value = '';
@@ -2380,6 +2606,7 @@ to call report_live_activity before each step.
         if (chat.page === 'project') chatPage('projects');
       }
       renderChatTop();
+      renderTaskProjects();
       if (chat.page === 'projects') renderProjectCards();
     }
 
@@ -2475,7 +2702,7 @@ to call report_live_activity before each step.
       if (box) box.innerHTML = chat.projects.map(p => {
         const n = chat.list.filter(c => c.project_id === p.id).length;
         return `<div class="chat-project"><button class="chat-result" onclick="chatPage('project', ${Number(p.id)})"><b>${escapeHtml(p.name)}</b><small>${n} chat${n === 1 ? '' : 's'}${p.description ? ' · ' + escapeHtml(p.description) : ''}</small></button>
-          <button class="sm-btn icon-only btn-danger" onclick="deleteChatProject(${Number(p.id)})" title="Delete project" aria-label="Delete project ${escapeHtml(p.name)}">${icon('trash')}</button></div>`;
+          <button class="sm-btn icon-only btn-danger" onclick="deleteItem('projects', ${Number(p.id)})" title="Delete project" aria-label="Delete project ${escapeHtml(p.name)}">${icon('trash')}</button></div>`;
       }).join('') || '<div class="empty-msg">No projects yet.</div>';
     }
 
@@ -2487,17 +2714,13 @@ to call report_live_activity before each step.
     async function createChatProject() {
       const input = $('chatNewProject');
       const name = input.value.trim();
-      if (!name) return;
+      if (!name) return askFor('chatNewProject', 'Give the project a name first');
       try {
         const p = await chatApi('/api/projects', 'POST', { name });
         input.value = '';
         await loadChatProjects();
         chatPage('project', p.id);
       } catch {}
-    }
-
-    function deleteChatProject(id) {
-      if (confirm(`Delete the project "${chatProjectName(id)}"? Its chats are kept.`)) deleteItem('projects', id);
     }
 
     // ----- library -----
@@ -2983,10 +3206,16 @@ to call report_live_activity before each step.
     /* ===========================
        SEARCH, MODALS & INIT
        =========================== */
+    function handleTaskSearch() {
+      const searching = ['tasks', 'progress', 'complete'].includes(currentView);
+      const term = searching ? document.getElementById('globalSearch').value.toLowerCase().trim() : '';
+      renderTasks(term ? cachedTasks.filter(t => [t.title, t.result, chatProjectName(t.project_id)].some(x => x && x.toLowerCase().includes(term))) : cachedTasks);
+    }
+
     function handleSearch() {
       const term = document.getElementById('globalSearch').value.toLowerCase().trim();
       if (['tasks', 'progress', 'complete'].includes(currentView)) {
-        renderTasks(term ? cachedTasks.filter(t => t.title.toLowerCase().includes(term) || (t.result && t.result.toLowerCase().includes(term))) : cachedTasks);
+        handleTaskSearch();
       } else if (currentView === 'vms') {
         renderVMs(term);
       } else if (currentView === 'containers') {
@@ -2996,21 +3225,104 @@ to call report_live_activity before each step.
       }
     }
 
+    // ----- dialogs -----
+    // Focus moves into a dialog, stays in it, and returns to where it was.
+    const openModals = []; // { id, close, back }, the top one last
+    const modalStops = el => [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(x => !x.disabled && x.offsetParent);
+    function showModal(id, close, focusId) {
+      const el = document.getElementById(id);
+      if (!openModals.some(m => m.id === id)) {
+        openModals.push({ id, close, back: document.activeElement });
+        el.style.zIndex = 50 + openModals.length;
+        el.style.display = 'flex';
+        document.querySelector('.window-container').inert = true;
+      }
+      (focusId ? document.getElementById(focusId) : modalStops(el)[0]).focus();
+    }
+    function hideModal(id) {
+      const i = openModals.findIndex(m => m.id === id);
+      if (i < 0) return;
+      const [{ back }] = openModals.splice(i, 1);
+      document.getElementById(id).style.display = 'none';
+      if (openModals.length) return document.getElementById(openModals.at(-1).id).contains(back) ? back.focus() : undefined;
+      document.querySelector('.window-container').inert = false;
+      // A list may have been drawn again meanwhile: then find the same button in it.
+      const action = back && back.getAttribute && back.getAttribute('onclick');
+      const again = back && back.isConnected ? back : action && [...document.querySelectorAll('[onclick]')].find(x => x.getAttribute('onclick') === action && x.offsetParent);
+      (again && again !== document.body ? again : document.querySelector('.content-area')).focus({ preventScroll: true });
+    }
+    document.addEventListener('keydown', e => {
+      const top = openModals.at(-1);
+      if (!top) return;
+      if (e.key === 'Escape') { e.preventDefault(); top.close(); }
+      if (e.key !== 'Tab') return;
+      const stops = modalStops(document.getElementById(top.id));
+      const i = stops.indexOf(document.activeElement);
+      if (i < 0 || i === (e.shiftKey ? 0 : stops.length - 1)) { e.preventDefault(); stops.at(e.shiftKey ? -1 : 0).focus(); }
+    });
+
     function openDetailModal(title, content) {
       document.getElementById('modalTitle').innerText = title;
       document.getElementById('modalContent').innerText = content;
-      document.getElementById('detailModal').style.display = 'flex';
+      showModal('detailModal', closeModal, 'modalContent');
+      document.getElementById('modalContent').scrollTop = 0;
     }
-    function closeModal() { document.getElementById('detailModal').style.display = 'none'; }
+    function closeModal() { hideModal('detailModal'); }
 
-    function openAuthModal() {
-      document.getElementById('authTokenInput').value = getToken();
-      document.getElementById('authModal').style.display = 'flex';
+    // ----- access token -----
+    let authWait = null; // counts down while the server refuses every token
+    function showAuthError(text, wait = 0) {
+      const el = document.getElementById('authError');
+      const btn = document.getElementById('authSaveBtn');
+      if (!wait && authWait && !text) return; // typing does not end the wait
+      clearInterval(authWait); authWait = null;
+      btn.disabled = wait > 0;
+      el.textContent = text;
+      if (!wait) return;
+      const until = Date.now() + wait * 1000;
+      const tick = () => {
+        const left = Math.ceil((until - Date.now()) / 1000);
+        if (left > 0) { el.textContent = `${text} Try again in ${left} second${left === 1 ? '' : 's'}.`; return; }
+        clearInterval(authWait); authWait = null;
+        btn.disabled = false;
+        el.textContent = 'You can try again now.';
+      };
+      authWait = setInterval(tick, 1000);
+      tick();
     }
-    function closeAuthModal() { document.getElementById('authModal').style.display = 'none'; }
 
-    function saveAuthToken() {
+    // problem: { text, wait } when a request was refused; nothing when the
+    // person opened the box.
+    function openAuthModal(problem) {
+      const open = openModals.some(m => m.id === 'authModal');
+      if (!open) document.getElementById('authTokenInput').value = getToken();
+      if (!open || (problem && problem.wait && !authWait)) showAuthError(problem ? problem.text : '', problem && problem.wait);
+      if (!open) showModal('authModal', closeAuthModal, 'authTokenInput');
+    }
+    function closeAuthModal() { hideModal('authModal'); }
+
+    // The token is tried before it is saved, so a typing mistake is reported
+    // here and the box stays open.
+    async function saveAuthToken() {
       const tok = document.getElementById('authTokenInput').value.trim();
+      const btn = document.getElementById('authSaveBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let problem;
+      try {
+        const res = await fetch('/api/system/status', { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+        problem = await tokenProblem(res, tok);
+        if (problem && !problem.text) problem.text = 'This server needs a token.';
+        if (!problem && !res.ok) problem = { text: `The server answered HTTP ${res.status}. Try again in a moment.` };
+      } catch (e) {
+        problem = { text: e instanceof TypeError && /header|ISO-8859-1|ByteString/i.test(e.message) ? 'That token was not accepted. Check it and try again.' : 'The server can\'t be reached. Is MCPTRACKER running?' };
+      }
+      btn.disabled = false;
+      if (problem) {
+        showAuthError(problem.text, problem.wait);
+        document.getElementById('authTokenInput').select();
+        return;
+      }
       if (tok) {
         localStorage.setItem('mcptracker_token', tok);
         localStorage.setItem('musetrack_token', tok);
@@ -3018,14 +3330,22 @@ to call report_live_activity before each step.
         localStorage.removeItem('mcptracker_token');
         localStorage.removeItem('musetrack_token');
       }
+      showAuthError('');
       closeAuthModal();
-      initApp();
+      if (streamNeedsToken) startMcpStream(); // loads everything once it is connected
+      else initApp();
     }
+    // Saved in another tab.
+    window.addEventListener('storage', e => {
+      if (e.key !== 'mcptracker_token' || !streamNeedsToken) return;
+      closeAuthModal();
+      startMcpStream();
+    });
 
     async function openLogsModal() {
       try {
         const logs = await (await apiFetch('/api/logs')).json();
-        const text = logs.map(l => `${l.timestamp}  ${String(l.level).padEnd(8)} ${l.message}`).join('\n') || 'No log entries yet';
+        const text = logs.map(l => `${fmtLogTime(l.timestamp)}  ${String(l.level).padEnd(8)} ${l.message}`).join('\n') || 'No log entries yet';
         openDetailModal('System log', text);
       } catch (e) {
         /* error already shown as a toast */
@@ -3060,13 +3380,11 @@ to call report_live_activity before each step.
 
     document.addEventListener('keydown', e => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-      if (e.key === '/' && !typing) { e.preventDefault(); document.getElementById('globalSearch').focus(); }
-      if (e.key === 'Escape') { closeModal(); closeAuthModal(); }
+      if (e.key === '/' && !typing && !openModals.length) { e.preventDefault(); document.getElementById('globalSearch').focus(); }
     });
 
     // No polling: the live stream pushes telemetry and changes. initApp() runs
     // once the stream connects (and again after any reconnect).
-    fetchTelemetry();
     startMcpStream();
   </script>
 </body>

@@ -17,7 +17,7 @@ Three rules prevent most problems:
 
 ## Before you start
 
-- Both devices run MCPTracker 4.5.3 or newer. The [README](../README.md#setup) explains how to install it.
+- Both devices run MCPTracker 4.7 or newer. (4.5.3 works too, but some texts differ.) The [README](../README.md#setup) explains how to install it.
 - Both devices are on the same home or office network.
 - You can open the dashboard on both devices. If it asks for an access token, see [Your access token](../README.md#3-your-access-token).
 
@@ -37,12 +37,24 @@ sudo systemctl status mcptracker
 
 **Is it `http` or `https`?** Look at the start-up line that says `running on`:
 
-- `running on http://0.0.0.0:3000` means the address starts with `http://`. This is the default when you start the program yourself, as on Windows.
-- `running on https://0.0.0.0:3000` means the address starts with `https://`. A first install with `deploy/install.sh` turns this on.
+- `running on http://127.0.0.1:3000` means **only this device can connect**. This is the default from version 4.7 on. Open the device to your network first, as shown below.
+- `running on http://0.0.0.0:3000` means the address starts with `http://`.
+- `running on https://0.0.0.0:3000` means the address starts with `https://`. A first install with `deploy/install.sh` turns `https` on.
 
 For the service, find that line with `sudo journalctl -u mcptracker | grep "running on"`. If there are several, the last one counts.
 
-`0.0.0.0` means "reachable at every address of this device". Don't type it as an address. If the line shows `127.0.0.1` instead, other devices can't connect: set `HOST=0.0.0.0` in the `.env` file and restart.
+`0.0.0.0` means "reachable at every address of this device". Don't type it as an address.
+
+**Open a device to your network.** The *receiver* needs this. For sending in both directions, do it on both.
+
+- **Raspberry Pi or Linux service:** in the MCPTracker source folder, run `sudo sh deploy/install.sh --no-groups --network`.
+- **Windows, or started by hand:** open the file `.env` in the MCPTracker folder with Notepad. If there is none, create it and save it as `.env`, without `.txt` at the end. Add this line, save, and restart MCPTracker:
+
+  ```ini
+  HOST=0.0.0.0
+  ```
+
+  Add a second line `TLS_SELF_SIGNED=1` to use `https`, which keeps your token private on a network you share.
 
 ## Step 2. Find the receiver's address
 
@@ -94,7 +106,7 @@ Open **NLIP agents** on the *receiver's own screen* and find the same groups of 
 
 If every group matches, click **It matches, trust it** on the sender. If any group differs, click **Cancel**.
 
-The receiver should now show **Online**. Every device first appears as `MCPTRACKER v4.5.3`, so click **Save** and give it a name you will recognise, such as `Raspberry Pi`.
+The receiver should now show **Online**. Every device first appears as `MCPTRACKER` with its version, so click **Save** and give it a name you will recognise, such as `Raspberry Pi`.
 
 ## Step 5. Send a test message
 
@@ -150,7 +162,7 @@ These are the results with the default setting, **Ask before host actions**:
 | **HTTP 401**, `Unauthorized`, or **Offline** after Discover | The token is missing, wrong or revoked, or was created on the sender | Create a new token on the **receiver**. Paste it over the saved one and click **Discover** |
 | `server gave HTTP response to HTTPS client` | You typed `https`, but the receiver uses `http` | Use `http://` |
 | **HTTP 400**, `Client sent an HTTP request to an HTTPS server` | You typed `http`, but the receiver uses `https` | Use `https://` |
-| `connection refused` | MCPTracker isn't running there, the port is wrong, or you typed `localhost` | Start it, and check the address from step 2 |
+| `connection refused` | MCPTracker isn't running there, it only listens to its own device (`127.0.0.1`), the port is wrong, or you typed `localhost` | Start it, [open it to your network](#step-1-start-mcptracker-on-both-devices), and check the address from step 2 |
 | `timeout`, `deadline exceeded` or `no route to host` | A firewall, a different network, or an IP address that changed | See [below](#the-other-device-cant-be-reached) |
 | **Online**, but the reply is a page of code starting with `<!DOCTYPE html>` | `/nlip` is missing from the address | Add `/nlip` to the end |
 | `target_url must start with http:// or https://` | The address has no `http://` or `https://` | Type the full address |
@@ -165,7 +177,7 @@ A saved agent's address can't be edited. To correct one, choose **Custom URL…*
 
 ### The other device can't be reached
 
-1. Check that MCPTracker is running on the receiver, and that its own browser opens the dashboard.
+1. Check that MCPTracker is running on the receiver, that its own browser opens the dashboard, and that its start-up line does not say `127.0.0.1` (step 1).
 2. Check that both devices are on the same network. Guest Wi-Fi often blocks devices from seeing each other.
 3. Run step 2 again. A router can give a device a new IP address. Reserving the address in the router's settings prevents this.
 4. Test the connection from a Windows sender in PowerShell. `TcpTestSucceeded : True` means the port is open:
@@ -187,7 +199,7 @@ A saved agent's address can't be edited. To correct one, choose **Custom URL…*
 ## Good to know
 
 - **Open the dashboard by IP address.** On Windows you can use `http://192.168.0.101:3000` instead of `http://localhost:3000`. Both show the same MCPTracker. The browser asks for the access token again, because it stores the token separately for each address.
-- **After a restart**, the list of saved agents is empty on the device that restarted. Repeat step 4 with the token. If you didn't keep the token, create a new one. Trusted certificates and the tokens you created are remembered.
+- **After a restart**, saved agents and their tokens, sessions, the **Inbound requests** setting, trusted certificates and the tokens you created are all remembered. (Before version 4.7, saved agents were forgotten.)
 - **After a fresh install** with a new database, tokens created earlier no longer work. Create new ones.
 - **To disconnect a device**, click **Revoke** beside its token on the receiver.
 - **Plain `http` is not encrypted**, so other people on the same network could read the token. On a network you share, turn on `https`: put `TLS_SELF_SIGNED=1` in the `.env` file in the MCPTracker folder and restart. The address then starts with `https://`.
@@ -200,17 +212,21 @@ A saved agent's address can't be edited. To correct one, choose **Custom URL…*
 
 ## Update MCPTracker and keep your data
 
-Your database, settings, access tokens and certificate stay in place. Only the program file is replaced.
+Your database, settings, access tokens and certificate stay in place. Only the program file is replaced. New versions are on the [Releases page](https://github.com/Mahamudul8611/MCPtracker/releases/latest).
 
-**Windows:** stop MCPTracker with Ctrl+C, unzip the new version, and copy `mcptracker-windows-amd64.exe` over the old one in the folder you run it from. Start it again from that folder:
+**Updating to 4.7 from an older version?** Two things changed. If `.env` has no `HOST` line, only the device itself can connect until you [open it to your network](#step-1-start-mcptracker-on-both-devices). And a token of your own in `.env` needs at least 16 characters.
+
+**Windows:** stop MCPTracker with Ctrl+C, download `mcptracker-windows-amd64.exe`, and copy it over the old one in the folder you run it from. Start it again from that folder:
 
 ```powershell
 .\mcptracker-windows-amd64.exe
 ```
 
-**Raspberry Pi or Linux (installed as a service):** unzip the new version, then in that folder:
+**Raspberry Pi or Linux (installed as a service):** get the new source, then run the installer in that folder. It downloads the matching program and checks it:
 
 ```bash
+rm -rf MCPtracker-new && git clone --depth 1 https://github.com/Mahamudul8611/MCPtracker.git MCPtracker-new
+cd MCPtracker-new
 sudo sh deploy/install.sh --no-groups
 ```
 

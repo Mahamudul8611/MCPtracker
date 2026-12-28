@@ -23,6 +23,7 @@ type App struct {
 	audit    *AuditLog          // G8: lasting, signed audit chain
 	agents   *agentRegistry     // G11: per-agent tokens
 	limiter  *rateLimiter       // ECMA-434 7.2.5 throttling
+	guesses  *guessGuard        // blocks an address that guesses tokens
 	replay   *replayCache       // G6: nonces already used
 	claude   *claudeRunRegistry // v4.4: one-time secrets of running Claude Code tasks
 	chats    *chatRegistry      // v4.6: chat replies being written
@@ -40,9 +41,14 @@ func NewApp(cfg Config, store *Store) *App {
 	a.audit = newAuditLog(store, id)
 	a.agents = &agentRegistry{store: store, lastSeen: map[int64]time.Time{}}
 	a.limiter = newRateLimiter(cfg.RateLimitPerMinute)
+	a.guesses = newGuessGuard()
 	a.replay = newReplayCache()
 	a.claude = newClaudeRunRegistry()
 	a.chats = newChatRegistry()
+
+	// A task that was running when the server stopped did not finish.
+	store.Exec(`UPDATE tasks SET status = 'pending', outcome = ?, updated_at = ?,
+		result = 'MCPTracker stopped before this task finished.' WHERE outcome = ?`, outcomeFailed, nowISO(), outcomeRunning)
 
 	mode := cfg.NLIPConsentMode
 	if !validConsentModes[mode] {
@@ -51,14 +57,7 @@ func NewApp(cfg Config, store *Store) *App {
 		}
 		mode = "approve_host_actions"
 	}
-	nlipConsentMu.Lock()
-	nlipConsentMode = mode
-	nlipConsentMu.Unlock()
-	nlipPeersMu.Lock()
-	if len(nlipPeers) > 0 && nlipPeers[0].ID == "self" {
-		nlipPeers[0].URL = a.selfNLIPURL() // v4.2 had http://127.0.0.1:3000 written in (G7)
-	}
-	nlipPeersMu.Unlock()
+	a.loadNLIPState(mode)
 	return a
 }
 
@@ -204,6 +203,17 @@ func clip(s string, n int) string {
 	return string(r[:n])
 }
 
+// taskStateFor turns the status an agent reports into that of its task.
+func taskStateFor(eventStatus string) (status, outcome string) {
+	switch eventStatus {
+	case "complete":
+		return "complete", ""
+	case "error":
+		return "pending", outcomeFailed
+	}
+	return "progress", ""
+}
+
 var validEventStatus = map[string]bool{"running": true, "complete": true, "error": true, "idle": true}
 
 // RecordEvent stores an activity event, optionally creates/updates the linked
@@ -238,26 +248,23 @@ func (a *App) RecordEvent(in EventInput) (McpEvent, error) {
 		ev.TaskID = in.TaskID
 	} else if in.TaskID != nil {
 		ev.TaskID = in.TaskID
-		taskStatus := "progress"
-		if ev.Status == "complete" {
-			taskStatus = "complete"
-		}
-		res, err := a.store.Exec("UPDATE tasks SET status = ?, result = ?, updated_at = ? WHERE id = ?",
-			taskStatus, fmt.Sprintf("%s (%d%%)", ev.ActionMessage, ev.Progress), nowISO(), *in.TaskID)
+		taskStatus, outcome := taskStateFor(ev.Status)
+		res, err := a.store.Exec("UPDATE tasks SET status = ?, outcome = ?, result = ?, updated_at = ? WHERE id = ?",
+			taskStatus, outcome, fmt.Sprintf("%s (%d%%)", ev.ActionMessage, ev.Progress), nowISO(), *in.TaskID)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				taskChanged = true
 			}
 		}
 	} else if in.SyncTask {
-		taskStatus := map[string]string{"complete": "complete", "running": "progress"}[ev.Status]
-		if taskStatus == "" {
+		taskStatus, outcome := taskStateFor(ev.Status)
+		if ev.Status == "idle" {
 			taskStatus = "pending"
 		}
 		id, err := a.store.Insert(
-			"INSERT INTO tasks (title, description, priority, target_device, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+			"INSERT INTO tasks (title, description, priority, target_device, status, outcome, result, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
 			fmt.Sprintf("[%s] %s", ev.Model, ev.ActionMessage), "MCP tool: "+ev.ToolName, "high",
-			ev.TargetDevice, taskStatus, ev.ActionMessage, nowISO(), nowISO())
+			ev.TargetDevice, taskStatus, outcome, ev.ActionMessage, nowISO(), nowISO())
 		if err == nil {
 			ev.TaskID = &id
 			taskChanged = true

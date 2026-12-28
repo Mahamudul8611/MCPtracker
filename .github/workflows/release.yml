@@ -1,0 +1,55 @@
+# Builds the programs from a version tag and publishes them with checksums.
+# To release: set AppVersion in main.go, merge, then push the tag, for example
+#   git tag v4.7.0 && git push origin v4.7.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release is built from its own source only
+      - name: The tag must match AppVersion
+        run: |
+          version="$(sed -n 's/^[[:space:]]*AppVersion = "\(.*\)"$/\1/p' main.go)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but main.go says $version"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build
+        run: sh build.sh
+        env:
+          GOFLAGS: -buildvcs=true
+      - name: Every program must come from exactly this commit
+        run: |
+          for f in dist/mcptracker-*; do
+            info="$(go version -m "$f")"
+            echo "$info" | grep -q "vcs.revision=$GITHUB_SHA" && echo "$info" | grep -q "vcs.modified=false" || {
+              echo "::error::$f was not built from a clean $GITHUB_SHA"
+              exit 1
+            }
+          done
+          ./dist/mcptracker-linux-amd64 version
+      - name: Checksums
+        run: cd dist && sha256sum mcptracker-* | tee SHA256SUMS
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "MCPTracker $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
