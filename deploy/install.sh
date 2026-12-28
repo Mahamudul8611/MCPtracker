@@ -1,8 +1,13 @@
 #!/bin/sh
 # MCPTRACKER installer for Linux / Raspberry Pi (systemd).
-# Run from the folder that contains the dist/ binaries:
-#   sudo sh deploy/install.sh                      # no extra groups (safest)
+#   sudo sh deploy/install.sh                      # asks; the safe choices are the defaults
+#   sudo sh deploy/install.sh --network            # other devices on your network can connect
 #   sudo sh deploy/install.sh --groups docker,libvirt
+#
+# It uses the program from dist/ or this folder if there is one. Otherwise it
+# downloads the release that belongs to this source and checks its SHA-256.
+#
+# Without --network only this computer can connect. An update keeps your .env.
 #
 # G12: membership of docker or libvirt is root-equivalent on this machine.
 # MCPTRACKER needs it only to control containers or VMs, so it is opt-in:
@@ -11,11 +16,14 @@ set -eu
 
 GROUPS_WANTED="${MCPTRACKER_GROUPS:-}"
 ASKED=0
+NETWORK=""   # yes, no, or empty: ask, or leave an existing .env as it is
 while [ $# -gt 0 ]; do
   case "$1" in
     --groups) GROUPS_WANTED="${2:-}"; ASKED=1; shift 2 ;;
     --groups=*) GROUPS_WANTED="${1#--groups=}"; ASKED=1; shift ;;
     --no-groups) GROUPS_WANTED=""; ASKED=1; shift ;;
+    --network) NETWORK=yes; shift ;;
+    --local) NETWORK=no; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -37,7 +45,22 @@ esac
 
 SRC="$HERE/dist/$BIN"
 [ -f "$SRC" ] || SRC="$HERE/$BIN"
-[ -f "$SRC" ] || { echo "Binary $BIN not found (looked in dist/ and $HERE)" >&2; exit 1; }
+if [ ! -f "$SRC" ]; then
+  VERSION="$(sed -n 's/^[[:space:]]*AppVersion = "\(.*\)"$/\1/p' "$HERE/main.go")"
+  URL="https://github.com/Mahamudul8611/MCPtracker/releases/download/v$VERSION"
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  echo "==> Downloading $BIN $VERSION"
+  for f in "$BIN" SHA256SUMS; do
+    if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$TMP/$f" "$URL/$f"; else wget -qO "$TMP/$f" "$URL/$f"; fi || {
+      echo "Could not download $URL/$f" >&2
+      echo "Put $BIN in $HERE yourself, or build it with ./build.sh, and run this again." >&2
+      exit 1
+    }
+  done
+  (cd "$TMP" && grep " $BIN\$" SHA256SUMS > wanted && sha256sum -c wanted) || { echo "The download is damaged or was changed. Nothing was installed." >&2; exit 1; }
+  SRC="$TMP/$BIN"
+fi
 
 echo "==> Installing $BIN to /opt/mcptracker"
 id mcptracker >/dev/null 2>&1 || useradd --system --home /opt/mcptracker --shell /usr/sbin/nologin mcptracker
@@ -60,15 +83,30 @@ for g in $(echo "$GROUPS_WANTED" | tr ',' ' '); do
   fi
 done
 
+set_env() { # KEY VALUE: change the line in .env, or add it
+  if grep -q "^$1=" /opt/mcptracker/.env; then sed -i "s/^$1=.*/$1=$2/" /opt/mcptracker/.env; else echo "$1=$2" >> /opt/mcptracker/.env; fi
+}
+
 mkdir -p /opt/mcptracker
 install -m 0755 "$SRC" /opt/mcptracker/mcptracker
 if [ ! -f /opt/mcptracker/.env ]; then
   install -m 0600 "$HERE/.env.example" /opt/mcptracker/.env
   TOKEN="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  sed -i "s/^MCPTRACKER_TOKEN=.*/MCPTRACKER_TOKEN=$TOKEN/" /opt/mcptracker/.env
-  sed -i "s/^TLS_SELF_SIGNED=.*/TLS_SELF_SIGNED=1/" /opt/mcptracker/.env
+  set_env MCPTRACKER_TOKEN "$TOKEN"
+  set_env TLS_SELF_SIGNED 1
   echo "==> Generated an API token in /opt/mcptracker/.env and turned on HTTPS (self-signed)"
+  if [ -z "$NETWORK" ] && [ -t 0 ]; then
+    echo
+    echo "Should other devices on your network be able to open MCPTRACKER?"
+    printf "They still need the token. [y/N]: "
+    read -r REPLY || REPLY=""
+    case "$REPLY" in y|Y|yes|YES|Yes) NETWORK=yes ;; esac
+  fi
 fi
+case "$NETWORK" in
+  yes) set_env HOST 0.0.0.0 ;;
+  no)  set_env HOST 127.0.0.1 ;;
+esac
 chown -R mcptracker:mcptracker /opt/mcptracker
 
 install -m 0644 "$HERE/deploy/mcptracker.service" /etc/systemd/system/mcptracker.service
@@ -76,12 +114,17 @@ systemctl daemon-reload
 systemctl enable mcptracker
 systemctl restart mcptracker   # also picks up the new binary on an update
 
-IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
-PORT="$(grep '^PORT=' /opt/mcptracker/.env | cut -d= -f2 || true)"
+PORT="$(sed -n 's/^PORT=//p' /opt/mcptracker/.env)"
+HOST="$(sed -n 's/^HOST=//p' /opt/mcptracker/.env)"
 SCHEME=http
 grep -Eq '^(TLS_SELF_SIGNED=(1|true|yes|on)|TLS_CERT_FILE=.+)' /opt/mcptracker/.env && SCHEME=https
+case "$HOST" in
+  ""|127.*|localhost|::1) ADDR=localhost ;;
+  *) ADDR="$(hostname -I 2>/dev/null | awk '{print $1}')" ;;
+esac
 echo
-echo "MCPTRACKER is running:  ${SCHEME}://${IP:-localhost}:${PORT:-3000}"
+echo "MCPTRACKER is running:  ${SCHEME}://${ADDR:-localhost}:${PORT:-3000}"
+[ "${ADDR:-localhost}" != localhost ] || echo "Only this computer can connect. To open it to your network: sudo sh deploy/install.sh --network"
 [ "$SCHEME" = https ] || echo "Tip: set TLS_SELF_SIGNED=1 (or TLS_CERT_FILE/TLS_KEY_FILE) in /opt/mcptracker/.env for HTTPS."
 echo "Token (paste it into the dashboard's settings):"
 grep '^MCPTRACKER_TOKEN=' /opt/mcptracker/.env | cut -d= -f2
