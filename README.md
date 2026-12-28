@@ -19,7 +19,9 @@
 [![Track](https://img.shields.io/badge/NDSS%20SafeOSE%20'27-Track%2001-d2a24c)](#overview)
 
 ---
-<img width="1816" height="965" alt="Screenshot From 2026-12-03 21-50-14" src="https://github.com/user-attachments/assets/a7cf80b8-47c1-4150-98db-61f20a5bda54" />
+![The MCPTRACKER dashboard: a local model asks to run a command, with Approve and Deny buttons, above the live activity feed](docs/images/readme/dashboard-approval.png)
+
+*You give the AI a task, it shows the command it wants to run, and nothing happens until you press **Approve**.*
 
 ## Overview
 
@@ -44,6 +46,8 @@ Designed around the analogy of a **web browser for AI agents**, MCPTRACKER enabl
   * **Ask for every request** — Requires explicit human approval for all inbound NLIP tasks.
   * **Approve automatically** — Permits unattended execution for trusted internal workflows.
 * **Real-Time Approval Dock:** Pushes urgent `nlip_consent` Server-Sent Events (SSE) to a sticky browser banner showing the caller address, user agent, session ID, the whole message, and a **45-second auto-deny countdown**. Denied or timed-out requests return `HTTP 403` (`consent_denied`).
+
+  ![An approval card: another agent wants to list your Docker containers](docs/images/connect/approve-request.png)
 
 * **Policy engine (v4.3):** each action (`telemetry`, `containers`, `pods`, `vms`, `ai`) resolves to `allow`, `consent` or `deny` from the mode, `NLIP_POLICY` and the calling agent's own policy. Agents can name the action explicitly with a submessage `{"format":"structured","subformat":"json","label":"intent","content":{"action":"telemetry"}}`; free text no longer decides whether the gate applies.
 
@@ -320,6 +324,12 @@ AI dispatch lets Claude run a task on the machine MCPTRACKER is running on. In t
 
 **Approval cards.** Each shell command, file write or edit, and web fetch Claude wants to make appears as a card at the top of the dashboard. It repeats what you asked for and shows everything that will run, however long; for a long one, **Approve** works once you have scrolled to the end. A request too large to show in full (over 200,000 characters) is refused. Press **Approve** to let it run or **Deny** to block it. No answer within `CLAUDE_APPROVAL_TIMEOUT_SECONDS` (default 120) counts as Deny, and so does any error. Read-only steps (reading and searching files in the work folder) run without a card. Approvals apply even if your Claude settings have "allow" rules and even with `NLIP_CONSENT_MODE=auto_approve`. Only you can start these tasks: prompts from other agents are refused.
 
+![An approval card with the task you typed, the exact command, the folder it runs in, and the Approve and Deny buttons](docs/images/readme/approval-card.png)
+
+When the task is done, the feed shows every step it took, and the answer appears under **AI dispatch**:
+
+![A finished task: the live feed lists each step, and the answer is below the AI dispatch box](docs/images/readme/task-finished.png)
+
 A task that failed, or had a step you denied, is not marked as completed. It appears under **Needs attention** with **Try again**.
 
 Progress shows in the live feed, and every decision is kept in the signed audit log. MCPTRACKER removes its own token and API keys from Claude's environment.
@@ -362,9 +372,15 @@ A 9B model is good at clear, step-by-step device tasks (check this, find that, r
 
 Open **Chats** at the top of the left menu, pick a model under the message box and write. Models you downloaded with `ollama pull` show up by themselves, and Claude works with the Claude Code sign-in from step 6. Guide: **[docs/CHATS.md](docs/CHATS.md)**.
 
+![The Chats page: your chats on the left, a conversation with a local model on the right](docs/images/readme/chats.png)
+
 ### 9. Connect two devices
 
 Two devices that run MCPTRACKER, such as a Windows PC and a Raspberry Pi, can send each other messages and requests. Follow the step by step guide, with pictures and fixes for common errors: **[docs/CONNECT-DEVICES.md](docs/CONNECT-DEVICES.md)**.
+
+Once connected, the other device shows as **Online** and answers your messages:
+
+![The NLIP agents page: a Raspberry Pi is online and replies to "show system status"](docs/images/connect/online-and-reply.png)
 
 ---
 
